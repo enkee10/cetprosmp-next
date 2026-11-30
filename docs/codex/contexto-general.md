@@ -31,5 +31,7 @@
 - Se creo Sistema de permisos
 - Se creo Sistema de gestion Academica
 - Se creo Sistema de generacion de documentos de pdf con google run y open office, Nominas y Actas, Certificados y titulos.
+- Se implementó Inventarios en Intranet → Registros para el entorno local. Incluye un inventario por ambiente, inventarios de uso exclusivo por docente y fichas de bienes con miniatura y códigos de 6 y 12 dígitos. Se importaron 38 ambientes y 26 docentes a partir del Excel, con la secuencia de talleres corregida desde Confección 1 (T09) y persistencia en el emulador de Firestore.
+- Los listados de Inventarios usan la interfaz reutilizable de Matrículas. La lista de bienes se abre en el componente Modal1 con tamaño lg al seleccionar un ambiente o docente.
 ## Pendientes generales
 

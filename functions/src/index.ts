@@ -1,5 +1,10 @@
 export { setPlanSemesterVisibility } from "./modules/planes/periodSelection.js";
 export { listDocenteMenuModulos } from "./modules/core/docenteSemester.js";
+export {
+  listInventarioCatalogo,
+  listInventarioBienes,
+  saveInventarioBien,
+} from "./modules/inventarios/handlers.js";
 export { reassignEstructuraAcademicaItem } from "./modules/academico/curricularReassignment.js";
 export {
   assignDefaultRole,

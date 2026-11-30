@@ -45,6 +45,9 @@ export const PERMISSION_ENTITIES: PermissionEntity[] = [
   { id: "matriculas", title: "Matriculas", section: "Registros" },
   { id: "avanza", title: "AVANZA", section: "Registros" },
   { id: "registro-auxiliar", title: "Registro Auxiliar", section: "Registros" },
+  ...(process.env.FUNCTIONS_EMULATOR === "true"
+    ? [{ id: "inventarios", title: "Inventarios", section: "Registros" }]
+    : []),
   { id: "parte-diario", title: "Parte Diario", section: "Registros" },
   { id: "users", title: "Users", section: "Registros" },
   { id: "roles", title: "Roles", section: "Registros" },

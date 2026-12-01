@@ -1263,6 +1263,17 @@ function hasFiniteGrade(values: Array<number | null | undefined>) {
   return values.some((value) => typeof value === "number" && Number.isFinite(value));
 }
 
+function countGradeResults(values: Array<number | null | undefined>) {
+  let approved = 0;
+  let disapproved = 0;
+  for (const value of values) {
+    if (typeof value !== "number" || !Number.isFinite(value)) continue;
+    if (value >= 13) approved += 1;
+    else disapproved += 1;
+  }
+  return { approved, disapproved };
+}
+
 function getAcademicOrder(item: { id: number; orden?: number | null }) {
   return item.orden ?? item.id;
 }
@@ -2653,17 +2664,13 @@ function fillProgramaActa(updates: SpreadsheetUpdate[], sheetName: string, data:
     addCell(updates, sheetName, `AF${row}`, "");
     addCell(updates, sheetName, `AG${row}`, "");
     addCell(updates, sheetName, `AH${row}`, hasAnyGrade ? formatGrade(efsrt) : "");
-    const approvedUnits = units.filter((unit) => {
-      const value = unitMap.get(`${student.matriculaId}:${unit.id}`);
-      return typeof value === "number" && value >= 13;
-    }).length;
-    const disapprovedUnits = units.filter((unit) => {
-      const value = unitMap.get(`${student.matriculaId}:${unit.id}`);
-      return typeof value === "number" && value < 13;
-    }).length;
+    const { approved: approvedUnits, disapproved: disapprovedUnits } = countGradeResults(unitGrades);
     addCell(updates, sheetName, `AI${row}`, approvedUnits);
     addCell(updates, sheetName, `AJ${row}`, disapprovedUnits);
-    const condition: string = !hasAnyGrade ? "R" : disapprovedUnits > 0 ? "D" : "A";
+    const allUnitResults = countGradeResults(data.unidades.map((unit) => unitMap.get(`${student.matriculaId}:${unit.id}`)));
+    const hasAllUnitGrades = data.unidades.length > 0
+      && allUnitResults.approved + allUnitResults.disapproved === data.unidades.length;
+    const condition: string = !hasAnyGrade ? "R" : !hasAllUnitGrades ? "" : allUnitResults.disapproved > 0 ? "D" : "A";
     addCell(updates, sheetName, `AK${row}`, condition === "A" ? "X" : "");
     addCell(updates, sheetName, `AM${row}`, condition === "D" ? "X" : "");
     addCell(updates, sheetName, `AO${row}`, condition === "R" ? "X" : "");
@@ -2674,14 +2681,13 @@ function fillProgramaActa(updates: SpreadsheetUpdate[], sheetName: string, data:
     clearStudentRow(row);
   }
 
+  const retiredStudents = students.filter((student) => !hasStudentAnyGrade(student)).length;
   units.forEach((unit, unitIndex) => {
     const column = unitColumns[unitIndex];
-    const values = data.estudiantes
-      .map((student) => unitMap.get(`${student.matriculaId}:${unit.id}`))
-      .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
-    addCell(updates, sheetName, `${column}65`, values.filter((value) => value >= 13).length);
-    addCell(updates, sheetName, `${column}66`, values.filter((value) => value < 13).length);
-    addCell(updates, sheetName, `${column}67`, data.estudiantes.filter((student) => !hasStudentAnyGrade(student)).length);
+    const results = countGradeResults(students.map((student) => unitMap.get(`${student.matriculaId}:${unit.id}`)));
+    addCell(updates, sheetName, `${column}65`, results.approved);
+    addCell(updates, sheetName, `${column}66`, results.disapproved);
+    addCell(updates, sheetName, `${column}67`, retiredStudents);
   });
 }
 

@@ -1,0 +1,365 @@
+{
+  "verified": true,
+  "environment": "local",
+  "sourceFile": "g:/Mi unidad/_PENDIENTES/Inventario/Datos Inventarios.xlsx",
+  "discardedFile": "INVENTARIO TALLERES DEL CETPRO SMP 2025 (1).xlsx",
+  "discardedGoods": 1953,
+  "discardedParents": [
+    "inventarioAmbientes/pel03-2025",
+    "inventarioDocentes/personal-20",
+    "inventarioDocentes/personal-21"
+  ],
+  "ambientes": 38,
+  "docentes": 26,
+  "remainingGoods": 0,
+  "renumbered": [
+    {
+      "fila": 11,
+      "originalCode": "T08",
+      "codigo": "T09",
+      "nombre": "Confeccion 1"
+    },
+    {
+      "fila": 12,
+      "originalCode": "T09",
+      "codigo": "T10",
+      "nombre": "Peluqueria"
+    },
+    {
+      "fila": 13,
+      "originalCode": "T09-ALM",
+      "codigo": "T10-ALM",
+      "nombre": "Peluqueria - Almacen"
+    },
+    {
+      "fila": 14,
+      "originalCode": "T10",
+      "codigo": "T11",
+      "nombre": "Tejido"
+    },
+    {
+      "fila": 15,
+      "originalCode": "T11",
+      "codigo": "T12",
+      "nombre": "Peluqueria 2"
+    },
+    {
+      "fila": 16,
+      "originalCode": "T12",
+      "codigo": "T13",
+      "nombre": "Manualidades"
+    },
+    {
+      "fila": 17,
+      "originalCode": "T13",
+      "codigo": "T14",
+      "nombre": "Confeccion 2"
+    },
+    {
+      "fila": 18,
+      "originalCode": "T14",
+      "codigo": "T15",
+      "nombre": "Soporte"
+    },
+    {
+      "fila": 19,
+      "originalCode": "T14-ALM",
+      "codigo": "T15-ALM",
+      "nombre": "Soporte - Almacen"
+    },
+    {
+      "fila": 20,
+      "originalCode": "T15",
+      "codigo": "T16",
+      "nombre": "Computo 1"
+    },
+    {
+      "fila": 21,
+      "originalCode": "T16",
+      "codigo": "T17",
+      "nombre": "Aula TICS"
+    },
+    {
+      "fila": 23,
+      "originalCode": "T17",
+      "codigo": "T18",
+      "nombre": "Panaderia"
+    },
+    {
+      "fila": 24,
+      "originalCode": "T17-ALM",
+      "codigo": "T18-ALM",
+      "nombre": "Panaderia - Almacen"
+    }
+  ],
+  "backupPath": "D:\\_Desarrollo\\cetprosmp-next\\tmp\\inventory-import\\before-replacing-wrong-file-1796155170832.json",
+  "docentesAsociados": [
+    {
+      "id": "personal-24",
+      "nombre": "Richard Ramos Ipanaque",
+      "userId": 1055,
+      "personalId": 24,
+      "documentId": "1NAoISe57EN4r48dQE2bfshW3MyH",
+      "ambienteIds": [
+        "t01",
+        "t02"
+      ]
+    },
+    {
+      "id": "personal-30",
+      "nombre": "Walter Guevara Zelaya",
+      "userId": 1060,
+      "personalId": 30,
+      "documentId": "VDpk9BfzBtp2yhnddeSN1cbzZA2j",
+      "ambienteIds": [
+        "t03"
+      ]
+    },
+    {
+      "id": "personal-25",
+      "nombre": "Marcelina Torres Gonzáles de Charca",
+      "userId": 1052,
+      "personalId": 25,
+      "documentId": "z79yCTcQxRr4RForizLNfzmDudfL",
+      "ambienteIds": [
+        "t04"
+      ]
+    },
+    {
+      "id": "personal-32",
+      "nombre": "Rosa Isabel Moscol Flores",
+      "userId": 1043,
+      "personalId": 32,
+      "documentId": "9tzsLL0pXvzQggJGPqznlWcqjvsr",
+      "ambienteIds": [
+        "t04"
+      ]
+    },
+    {
+      "id": "personal-33",
+      "nombre": "Romelio Figueroa Ávila",
+      "userId": 1054,
+      "personalId": 33,
+      "documentId": "tExSwNMl6Muv0wEmVyHQR2FWYtaw",
+      "ambienteIds": [
+        "t05"
+      ]
+    },
+    {
+      "id": "personal-34",
+      "nombre": "Isaias John Grijalba Villanueva",
+      "userId": 1042,
+      "personalId": 34,
+      "documentId": "7z0E1foyJygx1bloNnkKcwAsVzoS",
+      "ambienteIds": [
+        "t06",
+        "t07"
+      ]
+    },
+    {
+      "id": "personal-12",
+      "nombre": "Doris Epifania Jimenez Palomino",
+      "userId": 1040,
+      "personalId": 12,
+      "documentId": "C7WSXu6NTe6vKOCPaQP6NURd3Pot",
+      "ambienteIds": [
+        "t06",
+        "t07"
+      ]
+    },
+    {
+      "id": "personal-23",
+      "nombre": "Margarita Edelmira Martinez Yanac",
+      "userId": 1051,
+      "personalId": 23,
+      "documentId": "yH2pYEwFc9kifY22soGmQLdIOelL",
+      "ambienteIds": [
+        "t08",
+        "t09"
+      ]
+    },
+    {
+      "id": "personal-37",
+      "nombre": "Maria Luz Saavedra Madueño",
+      "userId": 1065,
+      "personalId": 37,
+      "documentId": "cDmwcWXgBgJoK2ZLwXLph9PBwYtA",
+      "ambienteIds": [
+        "t08",
+        "t09"
+      ]
+    },
+    {
+      "id": "personal-22",
+      "nombre": "Nieves Orfelinda SOLGORRE CAYTUIRO",
+      "userId": 1053,
+      "personalId": 22,
+      "documentId": "stIYrQkjRbakgegUeEXWNf0IN0g4",
+      "ambienteIds": [
+        "t10"
+      ]
+    },
+    {
+      "id": "personal-28",
+      "nombre": "Sara Elvira OSTOS AGUILAR",
+      "userId": 1058,
+      "personalId": 28,
+      "documentId": "bLScdqxphmk11P2M2kyuLaeJWNqs",
+      "ambienteIds": [
+        "t10"
+      ]
+    },
+    {
+      "id": "personal-10",
+      "nombre": "Celedonia Postillon Rodriguez",
+      "userId": 1038,
+      "personalId": 10,
+      "documentId": "uDdsmOpffFwfJfWiyyyuzhpf32pw",
+      "ambienteIds": [
+        "t11"
+      ]
+    },
+    {
+      "id": "personal-5",
+      "nombre": "Consuelo Maribel EVANS BERROCAL",
+      "userId": 1037,
+      "personalId": 5,
+      "documentId": "y6KZOwiREW6rrJrNwd9Dq0i7dkkx",
+      "ambienteIds": [
+        "t12"
+      ]
+    },
+    {
+      "id": "personal-16",
+      "nombre": "Lila Giovanna Jesus Limaymanta",
+      "userId": 1045,
+      "personalId": 16,
+      "documentId": "H8cpeZkMJWDu2Sfw21jWqknvhnnx",
+      "ambienteIds": [
+        "t12"
+      ]
+    },
+    {
+      "id": "personal-14",
+      "nombre": "Fanny Celina Acuña Flores",
+      "userId": 1041,
+      "personalId": 14,
+      "documentId": "743UqYgaivbpvX9f14AUHKHRuJLH",
+      "ambienteIds": [
+        "t13"
+      ]
+    },
+    {
+      "id": "personal-29",
+      "nombre": "Sandra Lourdes Meza Ramírez",
+      "userId": 1057,
+      "personalId": 29,
+      "documentId": "5ycI8mEdPPqV6RBySokMRhFE3axG",
+      "ambienteIds": [
+        "t13"
+      ]
+    },
+    {
+      "id": "personal-26",
+      "nombre": "Sonia Priscila Cordero Manrique",
+      "userId": 1056,
+      "personalId": 26,
+      "documentId": "YSVCGzDbQtoGoAWrUAaM4Op4Horw",
+      "ambienteIds": [
+        "t14"
+      ]
+    },
+    {
+      "id": "personal-17",
+      "nombre": "Liliana Rocio Millan Mercado",
+      "userId": 1046,
+      "personalId": 17,
+      "documentId": "jTxCmEjbpwbDL0Tmv5Il1UAYEPuL",
+      "ambienteIds": [
+        "t14"
+      ]
+    },
+    {
+      "id": "personal-27",
+      "nombre": "Victor Hugo Zamalloa Barrera",
+      "userId": 1059,
+      "personalId": 27,
+      "documentId": "lGZnuuIov2pwUy81Mj2Y8XkmP9st",
+      "ambienteIds": [
+        "t15"
+      ]
+    },
+    {
+      "id": "personal-15",
+      "nombre": "José María Flores Flores",
+      "userId": 1044,
+      "personalId": 15,
+      "documentId": "iKHHHGkG7y88o9uR1rREBkLZ4QTg",
+      "ambienteIds": [
+        "t15"
+      ]
+    },
+    {
+      "id": "personal-31",
+      "nombre": "Walter Huber Miraval Olivas",
+      "userId": 1061,
+      "personalId": 31,
+      "documentId": "qbi8QK2MwZO4klTOaGtax2SN0ZmD",
+      "ambienteIds": [
+        "t15"
+      ]
+    },
+    {
+      "id": "personal-9",
+      "nombre": "Ana María Ramirez Diaz",
+      "userId": 1036,
+      "personalId": 9,
+      "documentId": "hDHK5yumf0Ca0dKOWn8xrgFFpYrX",
+      "ambienteIds": [
+        "t16"
+      ]
+    },
+    {
+      "id": "personal-19",
+      "nombre": "Milton Aguilar Lizana",
+      "userId": 1047,
+      "personalId": 19,
+      "documentId": "SJ6UpoXzyHCfcbdP9L7ur0BIKyeY",
+      "ambienteIds": [
+        "t16"
+      ]
+    },
+    {
+      "id": "personal-13",
+      "nombre": "Enrique Rafael Palomino Horna",
+      "userId": 970,
+      "personalId": 13,
+      "documentId": "jiqXveE41LHux89eDraOFp9YCxOD",
+      "ambienteIds": [
+        "t17"
+      ]
+    },
+    {
+      "id": "personal-11",
+      "nombre": "Dora Gonzalo Bravo",
+      "userId": 1039,
+      "personalId": 11,
+      "documentId": "zc5ux0m4kH1t0wn58b4tjKWMjgLs",
+      "ambienteIds": [
+        "t18"
+      ]
+    },
+    {
+      "id": "personal-18",
+      "nombre": "María Blas Vega",
+      "userId": 1048,
+      "personalId": 18,
+      "documentId": "5HniNwPhFShleQ1invywB72CAB4t",
+      "ambienteIds": [
+        "t18"
+      ]
+    }
+  ],
+  "apiVerified": true,
+  "inventoriesVerified": 64
+}

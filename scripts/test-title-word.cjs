@@ -21,36 +21,53 @@ async function main() {
   assert(xml.includes('<w:b/>'));
   assert.equal(textOf(await filled.file('word/header1.xml').async('string')), '2026');
   assert.deepEqual(await filled.file('word/media/image1.png').async('nodebuffer'), Buffer.from([0, 1, 2, 3]));
-  const tokens = buildTitleTokens({ nombres: 'ANA', apellidoPaterno: 'PRUEBA', apellidoMaterno: 'LOCAL', programa: 'PROGRAMA DE PRUEBA', directora: 'DIRECTORA DE PRUEBA',
+  const tituloAnio = '“Año de Prueba & Verificación”';
+  const programa = 'Diseño y Producción Textil';
+  const { titulo, 'resolucion-expedito': tokens } = buildTitleTokens({ nombres: 'ÁNGELA MARÍA', apellidoPaterno: 'DE LA PEÑA', apellidoMaterno: 'PÉREZ-LÓPEZ', programa, directora: 'DIRECTORA DE PRUEBA', tituloAnio,
     modulos: [{ titulo: 'MÓDULO PRIMERO', horas: 500 }, { titulo: 'MÓDULO SEGUNDO', horas: 600 }], generatedAt: new Date('2027-01-01T02:00:00Z') });
   assert.equal(tokens['[año]'], 2026, 'Año y fecha usan America/Lima, incluso cerca de medianoche UTC.');
+  assert.equal(tokens['[nombre del año]'], 'Año de Prueba & Verificación');
   assert.equal(tokens['22 días del mes de diciembre del 2025'], '31 días del mes de diciembre del 2026');
-  assert.equal(tokens['[nombres y apellidos]'], 'ANA PRUEBA LOCAL');
-  assert.equal(tokens['[Apellidos y Nombres]'], 'PRUEBA LOCAL, ANA');
+  assert.equal(tokens['[nombres y apellidos]'], 'Ángela María De La Peña Pérez-López');
+  assert.equal(tokens['[Apellidos y Nombres]'], 'DE LA PEÑA PÉREZ-LÓPEZ, ÁNGELA MARÍA');
+  assert.equal(titulo['[programa de estudios]'], 'DISEÑO Y PRODUCCIÓN TEXTIL');
+  assert.equal(tokens['[programa de estudios]'], programa);
+  const fallback = buildTitleTokens({ nombreCompleto: 'aNa LUcÍA', modulos: [], generatedAt: new Date() });
+  assert.equal(fallback['resolucion-expedito']['[nombres y apellidos]'], 'Ana Lucía');
   assert.equal(tokens['[horas_modulo1]'], 600, 'El marcador de horas que sigue al segundo módulo corresponde al segundo módulo.');
   const source = process.argv.find(arg => arg.startsWith('--templates='))?.slice('--templates='.length);
   if (source) {
     const output = path.resolve(__dirname, '../tmp/title-documents-preview');
     await fs.mkdir(output, { recursive: true });
-    const previewTokens = buildTitleTokens({ nombres: 'ANA', apellidoPaterno: 'PRUEBA', apellidoMaterno: 'LOCAL', programa: 'PROGRAMA DE PRUEBA', directora: 'DIRECTORA DE PRUEBA',
-      modulos: [{ titulo: 'MÓDULO PRIMERO', horas: 500 }, { titulo: 'MÓDULO SEGUNDO', horas: 600 }], generatedAt: new Date() });
+    const previewInput = { nombres: 'ANA', apellidoPaterno: 'PRUEBA', apellidoMaterno: 'LOCAL', programa, directora: 'DIRECTORA DE PRUEBA', tituloAnio,
+      modulos: [{ titulo: 'MÓDULO PRIMERO', horas: 500 }, { titulo: 'MÓDULO SEGUNDO', horas: 600 }], generatedAt: new Date() };
+    const previewTokens = buildTitleTokens({ ...previewInput, sexo: 'F' });
     for (const name of ['titulo-programa-estudio', 'resolucion-expedito']) {
       const template = await fs.readFile(path.join(source, `${name}.docx`));
-      const result = await fillWordTemplate(template, previewTokens);
+      const tipoDocumento = name === 'titulo-programa-estudio' ? 'titulo' : 'resolucion-expedito';
+      const result = await fillWordTemplate(template, previewTokens[tipoDocumento]);
       const originalZip = await JSZip.loadAsync(template);
       const resultZip = await JSZip.loadAsync(result);
       for (const file of Object.values(originalZip.files).filter(file => !file.dir && file.name !== 'word/document.xml')) {
         assert.deepEqual(await resultZip.file(file.name).async('nodebuffer'), await file.async('nodebuffer'), `${name}: se conservan estilos, imágenes y demás archivos.`);
       }
       const text = textOf(await resultZip.file('word/document.xml').async('string'));
-      assert(text.includes(name.startsWith('titulo') ? 'PRUEBA LOCAL, ANA' : 'ANA PRUEBA LOCAL'));
-      assert(text.includes('PROGRAMA DE PRUEBA'));
       assert(!text.includes('[directora]'));
-      if (name.startsWith('titulo')) {
+      if (tipoDocumento === 'titulo') {
+        assert(text.includes('PRUEBA LOCAL, ANA'));
+        assert(text.includes('DISEÑO Y PRODUCCIÓN TEXTIL'));
         assert(!text.includes('diciembre del 2025'));
         assert(text.includes('[codigo registro institucional]') && text.includes('[codigo registro ugel]'));
       } else {
-        for (const key of ['[nombre del año]', '[res]', '[expediente]', '[informe]']) assert(text.includes(key));
+        assert.equal(text.split('Ana Prueba Local').length - 1, 2);
+        assert(text.includes('Que doña Ana Prueba Local,'));
+        const maleTokens = buildTitleTokens({ ...previewInput, nombres: 'JUAN', sexo: 'M' });
+        const maleWord = await JSZip.loadAsync(await fillWordTemplate(template, maleTokens[tipoDocumento]));
+        assert(textOf(await maleWord.file('word/document.xml').async('string')).includes('Que don Juan Prueba Local,'));
+        assert(text.includes(programa));
+        assert(text.includes(tituloAnio) && !text.includes('““') && !text.includes('””'));
+        assert(!text.includes('[nombre del año]'));
+        for (const key of ['[res]', '[expediente]', '[informe]']) assert(text.includes(key));
         assert(text.includes('MÓDULO PRIMERO') && text.includes('MÓDULO SEGUNDO'));
       }
       await fs.writeFile(path.join(output, `${name}.docx`), result);

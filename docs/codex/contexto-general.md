@@ -33,5 +33,10 @@
 - Se creo Sistema de generacion de documentos de pdf con google run y open office, Nominas y Actas, Certificados y titulos.
 - Se implementó Inventarios en Intranet → Registros para el entorno local. Incluye un inventario por ambiente, inventarios de uso exclusivo por docente y fichas de bienes con miniatura y códigos de 6 y 12 dígitos. Se importaron 38 ambientes y 26 docentes a partir del Excel, con la secuencia de talleres corregida desde Confección 1 (T09) y persistencia en el emulador de Firestore.
 - Los listados de Inventarios usan la interfaz reutilizable de Matrículas. La lista de bienes se abre en el componente Modal1 con tamaño lg al seleccionar un ambiente o docente.
+- Se actualizó la plantilla Word de títulos de programas de estudio en Firebase Storage de producción (`documentos/titulo-programa-estudio.docx`). Se verificó que la copia remota coincide con el archivo original y conserva los permisos del objeto.
+- Se reemplazó `documentos/resolucion-expedito.docx` en Firebase Storage de producción. Las resoluciones nuevas muestran los nombres y apellidos del estudiante con la primera letra de cada palabra en mayúscula y el resto en minúscula.
+- La Resolución de Expedito completa `[nombre del año]` con el campo Título de la entidad Año correspondiente al año de emisión en la zona horaria de Lima.
+- El título de Programa de Estudios muestra el nombre del programa en mayúsculas.
+- La Resolución de Expedito usa «don» o «doña» antes del nombre según el sexo registrado del estudiante.
 ## Pendientes generales
 

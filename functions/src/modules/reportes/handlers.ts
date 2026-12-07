@@ -3089,6 +3089,7 @@ async function generateCertificadoPlanEstudios(templateBuffer: Buffer, input: {
 
 async function generateTituloPrograma(templates: Buffer[], input: {
   grupoModuloId: number; moduloEstudianteId: number; pdfProvider?: ReportPdfProvider;
+  generatedAt: Date; tituloAnio?: string | null;
 }) {
   const data = await buildReporteData(input.grupoModuloId);
   if (data.opcionOcupacional) throw new https.HttpsError("failed-precondition", "Las plantillas de títulos corresponden a Programas de Estudios.");
@@ -3116,19 +3117,19 @@ async function generateTituloPrograma(templates: Buffer[], input: {
     ? moduleCatalog.data.planModulos.map(row => row.modulo)
     : moduleCatalog?.data.modulos ?? [data.grupoModulo.modulo ?? {}];
   const previous = await readTitleDocuments(input.grupoModuloId, input.moduloEstudianteId);
-  const generatedAt = new Date();
+  const { generatedAt, tituloAnio } = input;
   const user = student.matricula?.user;
   const tokens = buildTitleTokens({
     nombres: user?.nombre, apellidoPaterno: user?.apellidoPaterno, apellidoMaterno: user?.apellidoMaterno,
-    nombreCompleto: user?.username, programa: getCarreraName(data.grupoModulo),
-    directora: getPersonalName(data.semestre?.director), modulos, generatedAt,
+    nombreCompleto: user?.username, sexo: studentSex(student), programa: getCarreraName(data.grupoModulo),
+    directora: getPersonalName(data.semestre?.director), modulos, generatedAt, tituloAnio,
   });
   const storageBase = `${certificadoTituloStorageBase("titulo", input.grupoModuloId, input.moduloEstudianteId)}-${randomUUID()}`;
   const prepared: Omit<TitleDocument, "id">[] = [];
   const paths: string[] = [];
   try {
     for (const [index, tipoDocumento] of TITLE_DOCUMENT_TYPES.entries()) {
-      const word = await fillWordTemplate(templates[index], tokens);
+      const word = await fillWordTemplate(templates[index], tokens[tipoDocumento]);
       const base = `${storageBase}-${tipoDocumento}`;
       const pdfBuffer = await convertOfficeToPdf(word, tipoDocumento, "docx", input.pdfProvider);
       const fileName = certificadoFileName(data, student).replace(/^certificado /, `${tipoDocumento} `);
@@ -4007,9 +4008,19 @@ export const generateCertificadosTitulos = runWith({ timeoutSeconds: 180, memory
   }
   try {
     if (tipoDocumento === "titulo") {
-      const templates = await Promise.all(["titulo-programa-estudio", "resolucion-expedito"].map(name => downloadStorageBuffer(`documentos/${name}.docx`)));
+      const generatedAt = new Date();
+      const { year } = getDateOnlyParts(dayInAppTimeZone(generatedAt))!;
+      const [templates, { data: { anios } }] = await Promise.all([
+        Promise.all(["titulo-programa-estudio", "resolucion-expedito"].map(name => downloadStorageBuffer(`documentos/${name}.docx`))),
+        dataConnect.executeGraphqlRead<{ anios: { titulo: string | null }[] }, { nombre: string }>(`
+          query TituloAnioResolucion($nombre: String!) {
+            anios(where: {nombre: {eq: $nombre}}, limit: 1) { titulo }
+          }
+        `, { variables: { nombre: String(year) } }),
+      ]);
+      const tituloAnio = anios[0]?.titulo;
       const documentos: TitleDocument[] = [];
-      for (const item of items) documentos.push(...await generateTituloPrograma(templates, { ...item, pdfProvider }));
+      for (const item of items) documentos.push(...await generateTituloPrograma(templates, { ...item, pdfProvider, generatedAt, tituloAnio }));
       return { tipoDocumento, total: items.length, documentos };
     }
     const templateBuffer = await readFile(CERTIFICATE_WORD_TEMPLATE);

@@ -1,0 +1,78 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { build } = require('esbuild');
+const { chromium } = require('../tmp/browser-check/node_modules/playwright');
+const root = path.resolve(__dirname, '..');
+const fixture = {
+  semestres: [{ id: 4, titulo: '2026-2' }],
+  grupoModulos: [{ id: 207, nombre: 'Grupo ficticio', semestreId: 4 }],
+  estudiantes: [{ id: '207:1910', grupoModuloId: 207, moduloEstudianteId: 1910, matriculaId: 100, semestreId: 4, semestreCodigo: '26-2', estudianteNombre: 'PRUEBA LOCAL, Ana', grupoModuloNombre: 'Grupo ficticio', moduloNombre: 'Módulo ficticio', promedioFinal: 18, codigoInstitucional: 'CERTIFICADO-PRUEBA' }],
+  documentos: ['certificado', 'titulo', 'resolucion-expedito'].map((tipoDocumento, index) => ({ id: index + 1, tipoDocumento, grupoModuloId: 207, moduloEstudianteId: 1910, pdfUrl: `http://127.0.0.1:3001/${tipoDocumento}.pdf`, pdfPath: `${tipoDocumento}.pdf`, excelUrl: `http://127.0.0.1:3001/${tipoDocumento}.docx`, excelPath: `${tipoDocumento}.docx`, generadoEn: '2026-12-06T22:00:00Z' })),
+};
+const mocks = {
+  '@/lib/firebase': 'export const functions={};',
+  '@/hooks/useAppSettings': 'const settings={general:{semestreActualId:4,mostrarCertificadosSinEfsrt:true}};export const useAppSettings=()=>({settings});',
+  '@/hooks/useIntranetPermissions': "export const useIntranetPermissions=()=>({can:()=>true,loading:false});",
+  'firebase/functions': `export const httpsCallable=(_,name)=>async input=>{
+    window.calls.push({name,input});
+    if(name==='listCertificadosTitulosOptions')return{data:structuredClone(window.fixture)};
+    if(name==='generateCertificadosTitulos'){
+      window.fixture.documentos=window.originalDocuments.map(row=>({...row,generadoEn:'2026-12-06T23:00:00Z'}));return{data:{total:1}};
+    }
+    if(name==='deleteTitulo'){
+      window.fixture.documentos=window.fixture.documentos.filter(row=>row.tipoDocumento==='certificado');return{data:{filesRemoved:true}};
+    }
+    return{data:{}};
+  };`,
+};
+(async () => {
+  const bundle = await build({ stdin: { contents: `import React from'react';import{createRoot}from'react-dom/client';import View from'./src/app/(aplicacion)/intranet/reportes/certificados-titulos/page';window.fixture=${JSON.stringify(fixture)};window.originalDocuments=structuredClone(window.fixture.documentos);window.calls=[];window.opened=[];window.open=url=>window.opened.push(url);createRoot(document.getElementById('root')).render(<View/>);`, resolveDir: root, loader: 'tsx' },
+    bundle: true, write: false, jsx: 'automatic', format: 'iife', define: { 'process.env.NODE_ENV': '"development"' }, plugins: [{ name: 'fixtures', setup(builder) {
+      builder.onResolve({ filter: /.*/ }, args => mocks[args.path] ? { path: args.path, namespace: 'mock' } : undefined);
+      builder.onLoad({ filter: /.*/, namespace: 'mock' }, args => ({ contents: mocks[args.path], loader: 'tsx', resolveDir: root }));
+      builder.onResolve({ filter: /^@\// }, args => { const base = path.join(root, 'src', args.path.slice(2)); for (const suffix of ['.ts', '.tsx']) if (fs.existsSync(base + suffix)) return { path: base + suffix }; });
+    } }] });
+  const browser = await chromium.launch({ headless: true, executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1500, height: 1000 } });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.route('http://127.0.0.1:3001/**', route => route.fulfill({ contentType: route.request().url().endsWith('/bundle.js') ? 'text/javascript' : 'text/html', body: route.request().url().endsWith('/bundle.js') ? bundle.outputFiles[0].text : '<div id="root"></div><script src="/bundle.js"></script>' }));
+    await page.goto('http://127.0.0.1:3001/');
+    await page.getByRole('combobox', { name: 'Documento' }).click();
+    await page.getByRole('option', { name: 'Titulo', exact: true }).click();
+    const openMenu = async () => { await page.locator('.MuiDataGrid-row [data-field="actions"] button').click(); await page.getByRole('menu').waitFor(); };
+    await openMenu();
+    assert.deepEqual(await page.getByRole('menuitem').allTextContents(), ['Generar', 'Ver título', 'Ver resolución', 'Descargar título', 'Descargar resolución', 'Eliminar']);
+    const output = path.join(root, 'tmp/title-documents-preview'); fs.mkdirSync(output, { recursive: true });
+    await page.screenshot({ path: path.join(output, 'menu-titulos.png') });
+    for (const [label, url] of [['Ver título','titulo.pdf'], ['Ver resolución','resolucion-expedito.pdf'], ['Descargar título','titulo.docx'], ['Descargar resolución','resolucion-expedito.docx']]) {
+      await page.getByRole('menuitem', { name: label, exact: true }).click();
+      assert.equal(await page.evaluate(() => window.opened.at(-1)), `http://127.0.0.1:3001/${url}`);
+      await openMenu();
+    }
+    await page.getByRole('menuitem', { name: 'Eliminar', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    assert((await dialog.textContent()).includes('título y la resolución'));
+    await dialog.getByRole('button', { name: 'Eliminar', exact: true }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    await openMenu();
+    for (const label of ['Ver título','Ver resolución','Descargar título','Descargar resolución','Eliminar']) assert.equal(await page.getByRole('menuitem', { name: label, exact: true }).getAttribute('aria-disabled'), 'true');
+    assert.equal((await page.evaluate(() => window.fixture.documentos)).length, 1, 'El certificado se conserva.');
+    await page.getByRole('menuitem', { name: 'Generar', exact: true }).click();
+    await page.getByText('Título y resolución generados.', { exact: true }).waitFor();
+    const generation = await page.evaluate(() => window.calls.find(call => call.name === 'generateCertificadosTitulos'));
+    assert.deepEqual(generation.input, { tipoDocumento: 'titulo', items: [{ grupoModuloId: 207, moduloEstudianteId: 1910 }] });
+    await openMenu();
+    assert.notEqual(await page.getByRole('menuitem', { name: 'Ver resolución', exact: true }).getAttribute('aria-disabled'), 'true');
+    await page.keyboard.press('Escape');
+    await page.getByRole('combobox', { name: 'Documento' }).click();
+    await page.getByRole('option', { name: 'Certificado', exact: true }).click();
+    await openMenu();
+    assert((await page.getByRole('menuitem').allTextContents()).includes('Visualizar'));
+    assert(!(await page.getByRole('menuitem').allTextContents()).includes('Ver resolución'));
+    assert.deepEqual(errors, []);
+    console.log('Navegador: seis opciones, PDF/Word correctos, eliminación conjunta, regeneración y vista de certificados conservada.');
+  } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

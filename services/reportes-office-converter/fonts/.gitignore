@@ -1,0 +1,5 @@
+# Use the font installed on the deployment machine; do not version font binaries.
+*.ttf
+*.TTF
+*.otf
+*.OTF

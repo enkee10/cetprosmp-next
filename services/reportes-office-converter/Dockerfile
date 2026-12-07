@@ -14,6 +14,10 @@ RUN apt-get update \
     fontconfig \
   && rm -rf /var/lib/apt/lists/*
 
+COPY fonts/MTCORSVA.TTF /usr/local/share/fonts/reportes/MTCORSVA.TTF
+RUN fc-cache -f \
+  && python -c "import subprocess; family = subprocess.check_output(['fc-match', '-f', '%{family}', 'Monotype Corsiva'], text=True).strip(); assert family == 'Monotype Corsiva', family"
+
 WORKDIR /app
 
 COPY requirements.txt .

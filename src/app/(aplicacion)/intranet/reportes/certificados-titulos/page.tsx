@@ -91,6 +91,7 @@ type CertificadoTituloRow = {
   codigoInstitucional: string | null;
   selectionOrder: number | null;
   documento?: CertificadoTituloDocumento | null;
+  resolucion?: CertificadoTituloDocumento | null;
   generado: boolean;
   generadoEnText: string;
 };
@@ -231,6 +232,10 @@ export default function CertificadosTitulosPage() {
     return map;
   }, [documentos, tipoDocumento]);
 
+  const resolucionByKey = useMemo(() => new Map(documentos
+    .filter(documento => documento.tipoDocumento === 'resolucion-expedito')
+    .map(documento => [`${documento.grupoModuloId}:${documento.moduloEstudianteId}`, documento])), [documentos]);
+
   const rows = useMemo<CertificadoTituloRow[]>(() => {
     const orderById = new Map(selectionOrder.map((id, index) => [id, index + 1]));
     return (estudiantes || [])
@@ -238,16 +243,18 @@ export default function CertificadosTitulosPage() {
       .filter((item) => !grupoModuloIds.length || grupoModuloIds.includes(item.grupoModuloId))
       .map((item) => {
         const documento = documentoByKey.get(item.id) ?? null;
+        const resolucion = tipoDocumento === 'titulo' ? resolucionByKey.get(item.id) ?? null : null;
         return {
           ...item,
           selectionOrder: orderById.get(item.id) ?? null,
           documento,
+          resolucion,
           codigoInstitucional: tipoDocumento === 'certificado' && documento ? item.codigoInstitucional : null,
-          generado: Boolean(documento?.pdfUrl && documento?.excelUrl),
+          generado: Boolean(documento?.pdfUrl && documento?.excelUrl && (tipoDocumento !== 'titulo' || (resolucion?.pdfUrl && resolucion?.excelUrl))),
           generadoEnText: formatDateTime(documento?.generadoEn),
         };
       });
-  }, [documentoByKey, estudiantes, grupoModuloIds, selectionOrder, semestreIds, tipoDocumento]);
+  }, [documentoByKey, estudiantes, grupoModuloIds, resolucionByKey, selectionOrder, semestreIds, tipoDocumento]);
 
   const selectedRows = useMemo(
     () => selectionOrder.map((id) => rows.find((row) => row.id === id)).filter((row): row is CertificadoTituloRow => Boolean(row)),
@@ -283,10 +290,10 @@ export default function CertificadosTitulosPage() {
       const generateCertificadosTitulos = httpsCallable<
         { tipoDocumento: TipoDocumento; items: Array<{ grupoModuloId: number; moduloEstudianteId: number }> },
         { total: number }
-      >(functions, 'generateCertificadosTitulos');
+      >(functions, 'generateCertificadosTitulos', { timeout: 180000 });
       await generateCertificadosTitulos({ tipoDocumento, items: selectedItems(items) });
       await loadOptions();
-      setMessage(items.length === 1 ? 'Documento generado.' : 'Documentos generados.');
+      setMessage(tipoDocumento === 'titulo' ? 'Título y resolución generados.' : items.length === 1 ? 'Documento generado.' : 'Documentos generados.');
       setMessageSeverity('success');
     } catch (err) {
       console.error('Error generating certificados y titulos:', err);
@@ -337,7 +344,7 @@ export default function CertificadosTitulosPage() {
   }, [selectedAllWord, selectedHasMissingDocuments, selectedItems, selectedRows, tipoDocumento]);
 
   const handleDeleteCertificate = async () => {
-    const documento = certificateToDelete?.documento;
+    const documento = certificateToDelete?.documento ?? certificateToDelete?.resolucion;
     if (!canDelete || !documento || deletingCertificate) return;
     setDeletingCertificate(true);
     setMessage('');
@@ -345,15 +352,20 @@ export default function CertificadosTitulosPage() {
       const deleteCertificado = httpsCallable<
         { grupoModuloId: number; moduloEstudianteId: number; documentoId: number; generadoEn: string | null },
         { reusable: boolean; filesRemoved: boolean }
-      >(functions, 'deleteCertificado');
+      >(functions, documento.tipoDocumento === 'certificado' ? 'deleteCertificado' : 'deleteTitulo', { timeout: 180000 });
       const { data } = await deleteCertificado({
         grupoModuloId: documento.grupoModuloId,
         moduloEstudianteId: documento.moduloEstudianteId,
         documentoId: documento.id,
         generadoEn: documento.generadoEn ?? null,
       });
-      setDocumentos(current => current.filter(item => item.id !== documento.id));
-      setMessage(data.filesRemoved ? 'Certificado eliminado.' : 'Se eliminó el certificado. Quedaron archivos pendientes de retirar.');
+      const isTitle = documento.tipoDocumento !== 'certificado';
+      setDocumentos(current => current.filter(item => isTitle
+        ? !(item.grupoModuloId === documento.grupoModuloId && item.moduloEstudianteId === documento.moduloEstudianteId && ['titulo', 'resolucion-expedito'].includes(item.tipoDocumento))
+        : item.id !== documento.id));
+      setMessage(data.filesRemoved
+        ? isTitle ? 'Título y resolución eliminados.' : 'Certificado eliminado.'
+        : 'Se eliminaron los registros. Quedaron archivos pendientes de retirar.');
       setMessageSeverity(data.filesRemoved ? 'success' : 'info');
     } catch (error) {
       const result = error as { code?: string; message?: string };
@@ -538,12 +550,10 @@ export default function CertificadosTitulosPage() {
               <PictureAsPdfIcon fontSize="small" sx={{ mr: 1 }} />
               PDF unido
             </MenuItem>
-            {tipoDocumento === 'certificado' && (
-              <MenuItem onClick={() => void handleDownloadSelected('word')}>
-                <DescriptionIcon fontSize="small" sx={{ mr: 1 }} />
-                Word unido
-              </MenuItem>
-            )}
+            <MenuItem onClick={() => void handleDownloadSelected('word')}>
+              <DescriptionIcon fontSize="small" sx={{ mr: 1 }} />
+              Word unido
+            </MenuItem>
             {selectedAllExcel && (
               <MenuItem onClick={() => void handleDownloadSelected('excel')}>
                 <TableChartIcon fontSize="small" sx={{ mr: 1 }} />
@@ -579,27 +589,35 @@ export default function CertificadosTitulosPage() {
         </MenuItem>
         <MenuItem disabled={!activeRow?.documento?.pdfUrl} onClick={() => { openUrl(activeRow?.documento?.pdfUrl); setRowMenuAnchor(null); }}>
           <VisibilityIcon fontSize="small" sx={{ mr: 1 }} />
-          Visualizar
+          {tipoDocumento === 'titulo' ? 'Ver título' : 'Visualizar'}
         </MenuItem>
-        <MenuItem disabled={!activeRow?.documento?.pdfUrl} onClick={() => { openUrl(activeRow?.documento?.pdfUrl); setRowMenuAnchor(null); }}>
+        {tipoDocumento === 'titulo' && <MenuItem disabled={!activeRow?.resolucion?.pdfUrl} onClick={() => { openUrl(activeRow?.resolucion?.pdfUrl); setRowMenuAnchor(null); }}>
+          <VisibilityIcon fontSize="small" sx={{ mr: 1 }} />
+          Ver resolución
+        </MenuItem>}
+        {tipoDocumento === 'certificado' && <MenuItem disabled={!activeRow?.documento?.pdfUrl} onClick={() => { openUrl(activeRow?.documento?.pdfUrl); setRowMenuAnchor(null); }}>
           <PictureAsPdfIcon fontSize="small" sx={{ mr: 1 }} />
           Descargar PDF
-        </MenuItem>
-        {hasEditableFile(activeRow?.documento, 'docx') && (
-          <MenuItem onClick={() => { openUrl(activeRow?.documento?.excelUrl); setRowMenuAnchor(null); }}>
+        </MenuItem>}
+        {(tipoDocumento === 'titulo' || hasEditableFile(activeRow?.documento, 'docx')) && (
+          <MenuItem disabled={!hasEditableFile(activeRow?.documento, 'docx')} onClick={() => { openUrl(activeRow?.documento?.excelUrl); setRowMenuAnchor(null); }}>
             <DescriptionIcon fontSize="small" sx={{ mr: 1 }} />
-            Descargar Word
+            {tipoDocumento === 'titulo' ? 'Descargar título' : 'Descargar Word'}
           </MenuItem>
         )}
-        {hasEditableFile(activeRow?.documento, 'xlsx') && (
+        {tipoDocumento === 'titulo' && <MenuItem disabled={!hasEditableFile(activeRow?.resolucion, 'docx')} onClick={() => { openUrl(activeRow?.resolucion?.excelUrl); setRowMenuAnchor(null); }}>
+          <DescriptionIcon fontSize="small" sx={{ mr: 1 }} />
+          Descargar resolución
+        </MenuItem>}
+        {tipoDocumento === 'certificado' && hasEditableFile(activeRow?.documento, 'xlsx') && (
           <MenuItem onClick={() => { openUrl(activeRow?.documento?.excelUrl); setRowMenuAnchor(null); }}>
             <TableChartIcon fontSize="small" sx={{ mr: 1 }} />
             Descargar Excel
           </MenuItem>
         )}
-        {tipoDocumento === 'certificado' && canDelete && (
+        {(tipoDocumento === 'titulo' || canDelete) && (
           <MenuItem
-            disabled={!activeRow?.documento || generationInProgress || deletingCertificate}
+            disabled={!canDelete || !(activeRow?.documento || activeRow?.resolucion) || generationInProgress || deletingCertificate}
             onClick={() => {
               setCertificateToDelete(activeRow);
               setRowMenuAnchor(null);
@@ -612,10 +630,12 @@ export default function CertificadosTitulosPage() {
         )}
       </Menu>
       <Dialog open={Boolean(certificateToDelete)} onClose={() => { if (!deletingCertificate) setCertificateToDelete(null); }}>
-        <DialogTitle>Eliminar certificado</DialogTitle>
+        <DialogTitle>{certificateToDelete?.resolucion || certificateToDelete?.documento?.tipoDocumento === 'titulo' ? 'Eliminar título y resolución' : 'Eliminar certificado'}</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            Se eliminará el certificado de {certificateToDelete?.estudianteNombre}. Podrás volver a generarlo.
+            {certificateToDelete?.resolucion || certificateToDelete?.documento?.tipoDocumento === 'titulo'
+              ? `Se eliminarán el título y la resolución de ${certificateToDelete?.estudianteNombre}, junto con sus registros de generación. Podrás volver a generarlos.`
+              : `Se eliminará el certificado de ${certificateToDelete?.estudianteNombre}. Podrás volver a generarlo.`}
           </DialogContentText>
         </DialogContent>
         <DialogActions>
@@ -627,7 +647,7 @@ export default function CertificadosTitulosPage() {
       </Dialog>
       <FormLoadingOverlay
         open={generationInProgress}
-        message={tipoDocumento === 'certificado' ? 'Generando certificado...' : 'Generando titulo...'}
+        message={tipoDocumento === 'certificado' ? 'Generando certificado...' : 'Generando título y resolución...'}
         variant="fullscreen"
       />
     </Box>

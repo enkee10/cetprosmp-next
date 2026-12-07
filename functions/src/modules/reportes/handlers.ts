@@ -28,6 +28,9 @@ import {
 import { getIdFromKeyOutput } from "../core/userMappers.js";
 import { buildCurriculumDescendantCodes } from "../planes/curriculumCodes.js";
 import { readCurriculumGraph } from "../planes/curriculumGraph.js";
+import { fillWordTemplate } from "./wordTemplate.js";
+import { buildTitleTokens } from "./titleTokens.js";
+import { deleteTitleDocumentRecords, readTitleDocuments, saveTitleDocuments, TITLE_DOCUMENT_CHANGED, TITLE_DOCUMENT_TYPES, type TitleDocument } from "./titleDocuments.js";
 
 type ReportDocumentType = "acta" | "nomina";
 
@@ -1884,7 +1887,7 @@ function ensureWorksheetPrintSetup(
   paperSize = "9",
   fitToPageWidth = false,
 ) {
-  let nextXml = fitToPageWidth ? ensureWorksheetFitToPagePr(xml) : xml;
+  const nextXml = fitToPageWidth ? ensureWorksheetFitToPagePr(xml) : xml;
   const setupRegex = /<pageSetup\b[^>]*(?:\/>|>[\s\S]*?<\/pageSetup>)/i;
   if (setupRegex.test(nextXml)) {
     return nextXml.replace(setupRegex, (tag) => {
@@ -2372,6 +2375,16 @@ function reportesPdfProvider(input?: unknown): ReportPdfProvider {
 }
 
 async function getIdentityToken(audience: string) {
+  if (process.env.FUNCTIONS_EMULATOR === "true") {
+    const { google } = await import("googleapis");
+    const clientEmail = process.env.GOOGLE_CLIENT_EMAIL;
+    const privateKey = process.env.GOOGLE_PRIVATE_KEY?.replace(/\\n/g, "\n");
+    const auth = new google.auth.GoogleAuth({
+      ...(clientEmail && privateKey ? { credentials: { client_email: clientEmail, private_key: privateKey } } : {}),
+    });
+    const client = await auth.getIdTokenClient(audience);
+    return client.idTokenProvider.fetchIdToken(audience);
+  }
   const metadataUrl = `http://metadata/computeMetadata/v1/instance/service-accounts/default/identity?audience=${encodeURIComponent(audience)}`;
   const response = await fetch(metadataUrl, {
     headers: { "Metadata-Flavor": "Google" },
@@ -3072,6 +3085,70 @@ async function generateCertificadoPlanEstudios(templateBuffer: Buffer, input: {
   }
   if (current) await deleteCertificateFiles([current.pdfPath, current.excelPath]);
   return documento;
+}
+
+async function generateTituloPrograma(templates: Buffer[], input: {
+  grupoModuloId: number; moduloEstudianteId: number; pdfProvider?: ReportPdfProvider;
+}) {
+  const data = await buildReporteData(input.grupoModuloId);
+  if (data.opcionOcupacional) throw new https.HttpsError("failed-precondition", "Las plantillas de títulos corresponden a Programas de Estudios.");
+  const student = data.estudiantes.find(row => row.id === input.moduloEstudianteId);
+  if (!student) throw new https.HttpsError("not-found", "No se encontró al estudiante en el grupo-módulo.");
+  const sinEfsrt = await getBooleanAppSetting(CERTIFICATES_WITHOUT_EFSRT_KEY, false);
+  const efsrt = efsrtPromedioMap(data).get(student.id);
+  if (!sinEfsrt && (typeof efsrt !== "number" || !Number.isFinite(efsrt) || efsrt < 13)) {
+    throw new https.HttpsError("failed-precondition", "El estudiante no tiene promedio aprobatorio en EFSRT.");
+  }
+  const approved = await approvedCertificateCandidates([{
+    grupoModuloId: input.grupoModuloId, moduloId: data.grupoModulo.moduloId,
+    semestreId: data.grupoModulo.grupo?.semestreId ?? 0, matriculaId: student.matriculaId, occupational: false,
+  }]);
+  if (!approved.has(`${input.grupoModuloId}:${student.matriculaId}`)) throw new https.HttpsError("failed-precondition", "El estudiante debe tener todas las unidades completas y aprobadas.");
+  const planId = data.grupoModulo.modulo?.plan?.id;
+  const moduleCatalog = planId ? await dataConnect.executeGraphql<{
+    planModulos: Array<{ orden?: number | null; modulo: { id: number; orden?: number | null; titulo?: string | null; horas?: number | null } }>;
+    modulos: Array<{ id: number; orden?: number | null; titulo?: string | null; horas?: number | null }>;
+  }, { planId: number }>(`query TitlePlanModules($planId:Int!){
+    planModulos(where:{planId:{eq:$planId}},orderBy:[{orden:ASC},{id:ASC}],limit:100){orden modulo{id orden titulo horas}}
+    modulos(where:{planId:{eq:$planId}},orderBy:[{orden:ASC},{id:ASC}],limit:100){id orden titulo horas}
+  }`, { variables: { planId } }) : null;
+  const modulos = moduleCatalog?.data.planModulos.length
+    ? moduleCatalog.data.planModulos.map(row => row.modulo)
+    : moduleCatalog?.data.modulos ?? [data.grupoModulo.modulo ?? {}];
+  const previous = await readTitleDocuments(input.grupoModuloId, input.moduloEstudianteId);
+  const generatedAt = new Date();
+  const user = student.matricula?.user;
+  const tokens = buildTitleTokens({
+    nombres: user?.nombre, apellidoPaterno: user?.apellidoPaterno, apellidoMaterno: user?.apellidoMaterno,
+    nombreCompleto: user?.username, programa: getCarreraName(data.grupoModulo),
+    directora: getPersonalName(data.semestre?.director), modulos, generatedAt,
+  });
+  const storageBase = `${certificadoTituloStorageBase("titulo", input.grupoModuloId, input.moduloEstudianteId)}-${randomUUID()}`;
+  const prepared: Omit<TitleDocument, "id">[] = [];
+  const paths: string[] = [];
+  try {
+    for (const [index, tipoDocumento] of TITLE_DOCUMENT_TYPES.entries()) {
+      const word = await fillWordTemplate(templates[index], tokens);
+      const base = `${storageBase}-${tipoDocumento}`;
+      const pdfBuffer = await convertOfficeToPdf(word, tipoDocumento, "docx", input.pdfProvider);
+      const fileName = certificadoFileName(data, student).replace(/^certificado /, `${tipoDocumento} `);
+      paths.push(`${base}.docx`, `${base}.pdf`);
+      const editable = await uploadBuffer(`${base}.docx`, word, WORD_CONTENT_TYPE, `${fileName}.docx`);
+      const pdf = await uploadBuffer(`${base}.pdf`, pdfBuffer, "application/pdf", `${fileName}.pdf`);
+      prepared.push({ tipoDocumento, grupoModuloId: input.grupoModuloId, moduloEstudianteId: input.moduloEstudianteId,
+        semestreCodigo: semestreCodigo(semestreTitulo(data)), generadoEn: generatedAt.toISOString(),
+        pdfPath: pdf.path, pdfUrl: pdf.url, excelPath: editable.path, excelUrl: editable.url });
+    }
+    await saveTitleDocuments(prepared, previous);
+  } catch (error) {
+    const saved = await readTitleDocuments(input.grupoModuloId, input.moduloEstudianteId).catch(() => undefined);
+    if (saved?.length === 2 && prepared.length === 2 && prepared.every(row => saved.some(current => current.pdfPath === row.pdfPath && current.excelPath === row.excelPath))) return saved;
+    if (saved !== undefined) await deleteCertificateFiles(paths);
+    if (String(error).includes(TITLE_DOCUMENT_CHANGED) || isCertificateSequenceConflict(error)) throw new https.HttpsError("aborted", TITLE_DOCUMENT_CHANGED);
+    throw error;
+  }
+  await deleteCertificateFiles(previous.flatMap(row => [row.pdfPath, row.excelPath]));
+  return readTitleDocuments(input.grupoModuloId, input.moduloEstudianteId);
 }
 
 async function buildReporteData(grupoModuloId: number) {
@@ -3928,11 +4005,13 @@ export const generateCertificadosTitulos = runWith({ timeoutSeconds: 180, memory
   if (items.length === 0) {
     throw new https.HttpsError("invalid-argument", "Selecciona al menos un estudiante.");
   }
-  if (tipoDocumento === "titulo") {
-    throw new https.HttpsError("failed-precondition", "La plantilla de titulos aun no esta configurada.");
-  }
-
   try {
+    if (tipoDocumento === "titulo") {
+      const templates = await Promise.all(["titulo-programa-estudio", "resolucion-expedito"].map(name => downloadStorageBuffer(`documentos/${name}.docx`)));
+      const documentos: TitleDocument[] = [];
+      for (const item of items) documentos.push(...await generateTituloPrograma(templates, { ...item, pdfProvider }));
+      return { tipoDocumento, total: items.length, documentos };
+    }
     const templateBuffer = await readFile(CERTIFICATE_WORD_TEMPLATE);
     const documentos: CertificadoTituloDocumento[] = [];
     for (const item of items) {
@@ -3978,6 +4057,30 @@ export const deleteCertificado = runWith({ timeoutSeconds: 180 }).https.onCall(a
     }
     console.error("Error in deleteCertificado:", error);
     throw new https.HttpsError("internal", "No se pudo eliminar el certificado.");
+  }
+});
+
+export const deleteTitulo = runWith({ timeoutSeconds: 180 }).https.onCall(async (data, context) => {
+  await requirePermission(context, "certificados-titulos", "delete");
+  const { grupoModuloId, moduloEstudianteId, documentoId } = data ?? {};
+  if (![grupoModuloId, moduloEstudianteId, documentoId].every(id => Number.isInteger(id) && id >= 1 && id <= 2_147_483_647)) {
+    throw new https.HttpsError("invalid-argument", "Selecciona un título generado.");
+  }
+  try {
+    const documents = await readTitleDocuments(grupoModuloId, moduloEstudianteId);
+    const selected = documents.find(row => row.id === documentoId);
+    if (!selected) throw new https.HttpsError("not-found", "El título ya no está generado.");
+    if ((selected.generadoEn ?? null) !== (data?.generadoEn ?? null)) throw new https.HttpsError("aborted", TITLE_DOCUMENT_CHANGED);
+    const filesRemoved = await deleteCertificateFiles(documents.flatMap(row => [row.pdfPath, row.excelPath]));
+    if (!filesRemoved) throw new https.HttpsError("unavailable", "No se pudieron retirar todos los archivos. Vuelve a pulsar Eliminar para completar la operación.");
+    // Keep the records available for retry until Storage confirms that every file is gone.
+    await deleteTitleDocumentRecords(documents);
+    return { filesRemoved: true };
+  } catch (error) {
+    if (error instanceof https.HttpsError) throw error;
+    if (String(error).includes(TITLE_DOCUMENT_CHANGED)) throw new https.HttpsError("aborted", TITLE_DOCUMENT_CHANGED);
+    console.error("Error in deleteTitulo:", error);
+    throw new https.HttpsError("internal", "No se pudieron eliminar el título y la resolución.");
   }
 });
 

@@ -204,6 +204,7 @@ export {
   descargarRegistrosAcademicosSeleccionados,
   generateCertificadosTitulos,
   deleteCertificado,
+  deleteTitulo,
   generateReporteDocumento,
   listCertificadosTitulosOptions,
   listReporteDocumentosOptions,

@@ -15,6 +15,15 @@ Servicio Cloud Run para convertir los archivos Word y Excel generados por Functi
 - `OFFICE_CONVERTER_TOKEN`: token opcional. Si existe, exige
   `Authorization: Bearer <token>`.
 
+## Fuente de las plantillas
+
+Antes de construir la imagen, copia `C:\Windows\Fonts\MTCORSVA.TTF` a
+`services/reportes-office-converter/fonts/MTCORSVA.TTF`. El archivo de fuente no
+se guarda en Git; debe incluirse en el contexto de construcción de Docker.
+
+La imagen instala Monotype Corsiva y comprueba que Fontconfig la reconoce por su
+nombre. Así LibreOffice puede conservarla e incorporarla a los PDF.
+
 ## Deploy
 
 ```bash

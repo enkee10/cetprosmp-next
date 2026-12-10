@@ -31,6 +31,7 @@ import { readCurriculumGraph } from "../planes/curriculumGraph.js";
 import { fillWordTemplate } from "./wordTemplate.js";
 import { buildTitleTokens } from "./titleTokens.js";
 import { deleteTitleDocumentRecords, readTitleDocuments, saveTitleDocuments, TITLE_DOCUMENT_CHANGED, TITLE_DOCUMENT_TYPES, type TitleDocument } from "./titleDocuments.js";
+import { isTitleSequenceConflict, readTitleSequence, titleNumberSettings, titleSequenceAdvance, TITLE_SEQUENCE_ATTEMPTS } from "./titleSequence.js";
 
 type ReportDocumentType = "acta" | "nomina";
 
@@ -3119,11 +3120,38 @@ async function generateTituloPrograma(templates: Buffer[], input: {
   const previous = await readTitleDocuments(input.grupoModuloId, input.moduloEstudianteId);
   const { generatedAt, tituloAnio } = input;
   const user = student.matricula?.user;
-  const tokens = buildTitleTokens({
+  const dni = cleanText(user?.dni);
+  if (!dni) throw new https.HttpsError("failed-precondition", "El estudiante debe tener un DNI registrado para generar el título.");
+  const previousNumber = previous.find(row => row.tipoDocumento === "titulo")?.numeroTitulo ?? null;
+  const tokenInput = {
     nombres: user?.nombre, apellidoPaterno: user?.apellidoPaterno, apellidoMaterno: user?.apellidoMaterno,
     nombreCompleto: user?.username, sexo: studentSex(student), programa: getCarreraName(data.grupoModulo),
-    directora: getPersonalName(data.semestre?.director), modulos, generatedAt, tituloAnio,
-  });
+    directora: getPersonalName(data.semestre?.director), modulos, generatedAt, tituloAnio, dni,
+  };
+  const fileName = certificadoFileName(data, student);
+  const semestre = semestreCodigo(semestreTitulo(data));
+  for (let attempt = 0; attempt < TITLE_SEQUENCE_ATTEMPTS; attempt++) {
+    const counter = await readTitleSequence();
+    const settings = titleNumberSettings(counter);
+    const advance = titleSequenceAdvance(counter, previousNumber);
+    const numeroTitulo = settings.enabled ? previousNumber ?? settings.nextNumber : null;
+    const tokens = buildTitleTokens({ ...tokenInput, numeroTitulo });
+    try {
+      return await publishTitleDocuments(templates, tokens, input, previous, {
+        numeroTitulo: previousNumber ?? numeroTitulo, fileName, semestre, advance,
+      });
+    } catch (error) {
+      if (!isTitleSequenceConflict(error)) throw error;
+    }
+  }
+  throw new https.HttpsError("aborted", "El siguiente número de título cambió. Vuelve a generar el título.");
+}
+
+async function publishTitleDocuments(templates: Buffer[], tokens: ReturnType<typeof buildTitleTokens>, input: {
+  grupoModuloId: number; moduloEstudianteId: number; pdfProvider?: ReportPdfProvider; generatedAt: Date;
+}, previous: TitleDocument[], details: {
+  numeroTitulo: number | null; fileName: string; semestre: string; advance: ReturnType<typeof titleSequenceAdvance>;
+}) {
   const storageBase = `${certificadoTituloStorageBase("titulo", input.grupoModuloId, input.moduloEstudianteId)}-${randomUUID()}`;
   const prepared: Omit<TitleDocument, "id">[] = [];
   const paths: string[] = [];
@@ -3132,19 +3160,21 @@ async function generateTituloPrograma(templates: Buffer[], input: {
       const word = await fillWordTemplate(templates[index], tokens[tipoDocumento]);
       const base = `${storageBase}-${tipoDocumento}`;
       const pdfBuffer = await convertOfficeToPdf(word, tipoDocumento, "docx", input.pdfProvider);
-      const fileName = certificadoFileName(data, student).replace(/^certificado /, `${tipoDocumento} `);
+      const fileName = details.fileName.replace(/^certificado /, `${tipoDocumento} `);
       paths.push(`${base}.docx`, `${base}.pdf`);
       const editable = await uploadBuffer(`${base}.docx`, word, WORD_CONTENT_TYPE, `${fileName}.docx`);
       const pdf = await uploadBuffer(`${base}.pdf`, pdfBuffer, "application/pdf", `${fileName}.pdf`);
       prepared.push({ tipoDocumento, grupoModuloId: input.grupoModuloId, moduloEstudianteId: input.moduloEstudianteId,
-        semestreCodigo: semestreCodigo(semestreTitulo(data)), generadoEn: generatedAt.toISOString(),
+        ...(tipoDocumento === "titulo" ? { numeroTitulo: details.numeroTitulo } : {}),
+        semestreCodigo: details.semestre, generadoEn: input.generatedAt.toISOString(),
         pdfPath: pdf.path, pdfUrl: pdf.url, excelPath: editable.path, excelUrl: editable.url });
     }
-    await saveTitleDocuments(prepared, previous);
+    await saveTitleDocuments(prepared, previous, details.advance);
   } catch (error) {
     const saved = await readTitleDocuments(input.grupoModuloId, input.moduloEstudianteId).catch(() => undefined);
     if (saved?.length === 2 && prepared.length === 2 && prepared.every(row => saved.some(current => current.pdfPath === row.pdfPath && current.excelPath === row.excelPath))) return saved;
     if (saved !== undefined) await deleteCertificateFiles(paths);
+    if (isTitleSequenceConflict(error)) throw error;
     if (String(error).includes(TITLE_DOCUMENT_CHANGED) || isCertificateSequenceConflict(error)) throw new https.HttpsError("aborted", TITLE_DOCUMENT_CHANGED);
     throw error;
   }

@@ -23,7 +23,7 @@ async function main() {
   assert.deepEqual(await filled.file('word/media/image1.png').async('nodebuffer'), Buffer.from([0, 1, 2, 3]));
   const tituloAnio = '“Año de Prueba & Verificación”';
   const programa = 'Diseño y Producción Textil';
-  const { titulo, 'resolucion-expedito': tokens } = buildTitleTokens({ nombres: 'ÁNGELA MARÍA', apellidoPaterno: 'DE LA PEÑA', apellidoMaterno: 'PÉREZ-LÓPEZ', programa, directora: 'DIRECTORA DE PRUEBA', tituloAnio,
+  const { titulo, 'resolucion-expedito': tokens } = buildTitleTokens({ nombres: 'ÁNGELA MARÍA', apellidoPaterno: 'DE LA PEÑA', apellidoMaterno: 'PÉREZ-LÓPEZ', programa, directora: 'DIRECTORA DE PRUEBA', tituloAnio, dni: '01234567', numeroTitulo: 27,
     modulos: [{ titulo: 'MÓDULO PRIMERO', horas: 500 }, { titulo: 'MÓDULO SEGUNDO', horas: 600 }], generatedAt: new Date('2027-01-01T02:00:00Z') });
   assert.equal(tokens['[año]'], 2026, 'Año y fecha usan America/Lima, incluso cerca de medianoche UTC.');
   assert.equal(tokens['[nombre del año]'], 'Año de Prueba & Verificación');
@@ -31,6 +31,8 @@ async function main() {
   assert.equal(tokens['[nombres y apellidos]'], 'Ángela María De La Peña Pérez-López');
   assert.equal(tokens['[Apellidos y Nombres]'], 'DE LA PEÑA PÉREZ-LÓPEZ, ÁNGELA MARÍA');
   assert.equal(titulo['[programa de estudios]'], 'DISEÑO Y PRODUCCIÓN TEXTIL');
+  assert.equal(titulo['[codigo registro institucional]'], '0027-AT-01234567-2026');
+  assert.equal(tokens['[codigo registro institucional]'], undefined);
   assert.equal(tokens['[programa de estudios]'], programa);
   const fallback = buildTitleTokens({ nombreCompleto: 'aNa LUcÍA', modulos: [], generatedAt: new Date() });
   assert.equal(fallback['resolucion-expedito']['[nombres y apellidos]'], 'Ana Lucía');
@@ -39,8 +41,8 @@ async function main() {
   if (source) {
     const output = path.resolve(__dirname, '../tmp/title-documents-preview');
     await fs.mkdir(output, { recursive: true });
-    const previewInput = { nombres: 'ANA', apellidoPaterno: 'PRUEBA', apellidoMaterno: 'LOCAL', programa, directora: 'DIRECTORA DE PRUEBA', tituloAnio,
-      modulos: [{ titulo: 'MÓDULO PRIMERO', horas: 500 }, { titulo: 'MÓDULO SEGUNDO', horas: 600 }], generatedAt: new Date() };
+    const previewInput = { nombres: 'ANA', apellidoPaterno: 'PRUEBA', apellidoMaterno: 'LOCAL', programa, directora: 'DIRECTORA DE PRUEBA', tituloAnio, dni: '01234567', numeroTitulo: 27,
+      modulos: [{ titulo: 'MÓDULO PRIMERO', horas: 500 }, { titulo: 'MÓDULO SEGUNDO', horas: 600 }], generatedAt: new Date('2027-01-01T02:00:00Z') };
     const previewTokens = buildTitleTokens({ ...previewInput, sexo: 'F' });
     for (const name of ['titulo-programa-estudio', 'resolucion-expedito']) {
       const template = await fs.readFile(path.join(source, `${name}.docx`));
@@ -57,7 +59,12 @@ async function main() {
         assert(text.includes('PRUEBA LOCAL, ANA'));
         assert(text.includes('DISEÑO Y PRODUCCIÓN TEXTIL'));
         assert(!text.includes('diciembre del 2025'));
-        assert(text.includes('[codigo registro institucional]') && text.includes('[codigo registro ugel]'));
+        assert(text.includes('0027-AT-01234567-2026'));
+        assert(text.includes('Código Registro de la UGEL'));
+        assert(!text.includes('[dni-estudiante]') && !text.includes('[año]'));
+        const disabled = buildTitleTokens({ ...previewInput, numeroTitulo: null }).titulo;
+        const disabledWord = await JSZip.loadAsync(await fillWordTemplate(template, disabled));
+        assert(textOf(await disabledWord.file('word/document.xml').async('string')).includes('0000-AT-01234567-2026'));
       } else {
         assert.equal(text.split('Ana Prueba Local').length - 1, 2);
         assert(text.includes('Que doña Ana Prueba Local,'));

@@ -24,6 +24,8 @@ export {
   getAppSettings,
   getCertificateNextNumber,
   saveCertificateNextNumber,
+  getTitleNextNumber,
+  saveTitleNextNumber,
   saveCertificateIssueDate,
   saveAppSettings,
   listSettingsSemestresConGrupos,

@@ -7998,6 +7998,18 @@ input CertificadoTituloDocumento_Data {
   """
   generadoEn_update: [Timestamp_Update!] @fdc_forbiddenInVariables
   """
+  ✨ Generated from Field `CertificadoTituloDocumento`.`numeroTitulo` of type `Int`
+  """
+  numeroTitulo: Int
+  """
+  ✨ `_expr` server value variant of `numeroTitulo` (✨ Generated from Field `CertificadoTituloDocumento`.`numeroTitulo` of type `Int`)
+  """
+  numeroTitulo_expr: Int_Expr @fdc_forbiddenInVariables
+  """
+  ✨ `_update` server value variant of `numeroTitulo` (✨ Generated from Field `CertificadoTituloDocumento`.`numeroTitulo` of type `Int`)
+  """
+  numeroTitulo_update: [Int_Update!] @fdc_forbiddenInVariables
+  """
   ✨ Generated from Field `CertificadoTituloDocumento`.`pdfPath` of type `String`
   """
   pdfPath: String
@@ -8079,6 +8091,10 @@ input CertificadoTituloDocumento_Filter {
   """
   generadoEn: Timestamp_Filter
   """
+  ✨ Generated from Field `CertificadoTituloDocumento`.`numeroTitulo` of type `Int`
+  """
+  numeroTitulo: Int_Filter
+  """
   ✨ Generated from Field `CertificadoTituloDocumento`.`pdfPath` of type `String`
   """
   pdfPath: String_Filter
@@ -8157,6 +8173,10 @@ input CertificadoTituloDocumento_Having {
   """
   moduloEstudianteId_count: Int_Filter
   """
+  ✨ Generated from Field `CertificadoTituloDocumento`.`numeroTitulo_count` of type `Int!`
+  """
+  numeroTitulo_count: Int_Filter
+  """
   ✨ Generated from Field `CertificadoTituloDocumento`.`pdfPath_count` of type `Int!`
   """
   pdfPath_count: Int_Filter
@@ -8185,6 +8205,10 @@ input CertificadoTituloDocumento_Having {
   """
   moduloEstudianteId_sum: Int_Filter
   """
+  ✨ Generated from Field `CertificadoTituloDocumento`.`numeroTitulo_sum` of type `Int`
+  """
+  numeroTitulo_sum: Int_Filter
+  """
   ✨ Generated from Field `CertificadoTituloDocumento`.`grupoModuloId_avg` of type `Float`
   """
   grupoModuloId_avg: Float_Filter
@@ -8196,6 +8220,10 @@ input CertificadoTituloDocumento_Having {
   ✨ Generated from Field `CertificadoTituloDocumento`.`moduloEstudianteId_avg` of type `Float`
   """
   moduloEstudianteId_avg: Float_Filter
+  """
+  ✨ Generated from Field `CertificadoTituloDocumento`.`numeroTitulo_avg` of type `Float`
+  """
+  numeroTitulo_avg: Float_Filter
   """
   ✨ Generated from Field `CertificadoTituloDocumento`.`generadoEn_min` of type `Timestamp`
   """
@@ -8213,6 +8241,10 @@ input CertificadoTituloDocumento_Having {
   """
   moduloEstudianteId_min: Int_Filter
   """
+  ✨ Generated from Field `CertificadoTituloDocumento`.`numeroTitulo_min` of type `Int`
+  """
+  numeroTitulo_min: Int_Filter
+  """
   ✨ Generated from Field `CertificadoTituloDocumento`.`generadoEn_max` of type `Timestamp`
   """
   generadoEn_max: Timestamp_Filter
@@ -8228,6 +8260,10 @@ input CertificadoTituloDocumento_Having {
   ✨ Generated from Field `CertificadoTituloDocumento`.`moduloEstudianteId_max` of type `Int`
   """
   moduloEstudianteId_max: Int_Filter
+  """
+  ✨ Generated from Field `CertificadoTituloDocumento`.`numeroTitulo_max` of type `Int`
+  """
+  numeroTitulo_max: Int_Filter
 }
 """
 ✨ Generated key input type for table 'CertificadoTituloDocumento'. It represents the primary key fields used to uniquely identify a row in the table.
@@ -8292,6 +8328,10 @@ input CertificadoTituloDocumento_Order {
   """
   generadoEn: OrderDirection
   """
+  ✨ Generated from Field `CertificadoTituloDocumento`.`numeroTitulo` of type `Int`
+  """
+  numeroTitulo: OrderDirection
+  """
   ✨ Generated from Field `CertificadoTituloDocumento`.`pdfPath` of type `String`
   """
   pdfPath: OrderDirection
@@ -8336,6 +8376,10 @@ input CertificadoTituloDocumento_Order {
   """
   moduloEstudianteId_count: OrderDirection
   """
+  ✨ Generated from Field `CertificadoTituloDocumento`.`numeroTitulo_count` of type `Int!`
+  """
+  numeroTitulo_count: OrderDirection
+  """
   ✨ Generated from Field `CertificadoTituloDocumento`.`pdfPath_count` of type `Int!`
   """
   pdfPath_count: OrderDirection
@@ -8364,6 +8408,10 @@ input CertificadoTituloDocumento_Order {
   """
   moduloEstudianteId_sum: OrderDirection
   """
+  ✨ Generated from Field `CertificadoTituloDocumento`.`numeroTitulo_sum` of type `Int`
+  """
+  numeroTitulo_sum: OrderDirection
+  """
   ✨ Generated from Field `CertificadoTituloDocumento`.`grupoModuloId_avg` of type `Float`
   """
   grupoModuloId_avg: OrderDirection
@@ -8375,6 +8423,10 @@ input CertificadoTituloDocumento_Order {
   ✨ Generated from Field `CertificadoTituloDocumento`.`moduloEstudianteId_avg` of type `Float`
   """
   moduloEstudianteId_avg: OrderDirection
+  """
+  ✨ Generated from Field `CertificadoTituloDocumento`.`numeroTitulo_avg` of type `Float`
+  """
+  numeroTitulo_avg: OrderDirection
   """
   ✨ Generated from Field `CertificadoTituloDocumento`.`generadoEn_min` of type `Timestamp`
   """
@@ -8392,6 +8444,10 @@ input CertificadoTituloDocumento_Order {
   """
   moduloEstudianteId_min: OrderDirection
   """
+  ✨ Generated from Field `CertificadoTituloDocumento`.`numeroTitulo_min` of type `Int`
+  """
+  numeroTitulo_min: OrderDirection
+  """
   ✨ Generated from Field `CertificadoTituloDocumento`.`generadoEn_max` of type `Timestamp`
   """
   generadoEn_max: OrderDirection
@@ -8407,6 +8463,10 @@ input CertificadoTituloDocumento_Order {
   ✨ Generated from Field `CertificadoTituloDocumento`.`moduloEstudianteId_max` of type `Int`
   """
   moduloEstudianteId_max: OrderDirection
+  """
+  ✨ Generated from Field `CertificadoTituloDocumento`.`numeroTitulo_max` of type `Int`
+  """
+  numeroTitulo_max: OrderDirection
 }
 """
 ✨ Generated data input type for table 'Competencia'. It includes all necessary fields for creating or upserting rows into table.

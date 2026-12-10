@@ -778,6 +778,7 @@ type RegistroAcademicoDocumento @table(name: "registro_academico_documentos", si
 type CertificadoTituloDocumento @table(name: "certificado_titulo_documentos", singular: "certificadoTituloDocumento", plural: "certificadoTituloDocumentos") @unique(fields: ["tipoDocumento", "grupoModulo", "moduloEstudiante"]) @index(fields: ["grupoModuloId"]) @index(fields: ["moduloEstudianteId"]) {
   id: Int! @col(dataType: "serial")
   tipoDocumento: String! @col(name: "tipo_documento")
+  numeroTitulo: Int @col(name: "numero_titulo")
   semestreCodigo: String @col(name: "semestre_codigo", dataType: "varchar(10)")
   pdfPath: String @col(name: "pdf_path", dataType: "text")
   pdfUrl: String @col(name: "pdf_url", dataType: "text")

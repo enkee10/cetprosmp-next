@@ -33,6 +33,8 @@ export {
   getAppSettings,
   getCertificateNextNumber,
   saveCertificateNextNumber,
+  getTitleNextNumber,
+  saveTitleNextNumber,
   saveCertificateIssueDate,
   listSettingsSemestresConGrupos,
   saveAppSettings,

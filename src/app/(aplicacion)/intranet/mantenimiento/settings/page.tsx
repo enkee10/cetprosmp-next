@@ -45,6 +45,8 @@ type CertificateNumberSettings = {
   reuseFromNumber?: number;
 };
 
+type TitleNumberSettings = { enabled: boolean; nextNumber: number };
+
 const getSemestreLabel = (semestre: SemestreOption) =>
   semestre.titulo || semestre.nombre || `Semestre ${semestre.id}`;
 
@@ -174,6 +176,10 @@ export default function SettingsPage() {
   const [certificateReuseDraft, setCertificateReuseDraft] = useState<boolean | null>(null);
   const [certificateReuseFromDraft, setCertificateReuseFromDraft] = useState('139');
   const [savingCertificateNumber, setSavingCertificateNumber] = useState(false);
+  const [titleNumbers, setTitleNumbers] = useState<TitleNumberSettings | null>(null);
+  const [titleEnabledDraft, setTitleEnabledDraft] = useState<boolean | null>(null);
+  const [titleNumberDraft, setTitleNumberDraft] = useState<string | null>(null);
+  const [savingTitleNumber, setSavingTitleNumber] = useState(false);
   const [savedCertificateDates, setSavedCertificateDates] = useState<Record<number, string | null>>({});
   const [certificateDateDraft, setCertificateDateDraft] = useState<{ semestreId: number; value: string } | null>(null);
   const [savingCertificateDate, setSavingCertificateDate] = useState(false);
@@ -191,6 +197,12 @@ export default function SettingsPage() {
   const certificateReuseFrom = /^\d+$/.test(certificateReuseFromDraft) ? Number(certificateReuseFromDraft) : NaN;
   const certificateReuseFromChanged = certificateReuseFrom !== (certificateNumbers?.reuseFromNumber ?? 139);
   const certificateReuseFromInvalid = !Number.isInteger(certificateReuseFrom) || certificateReuseFrom < 1 || certificateReuseFrom >= 2_147_483_647;
+  const titleEnabled = titleEnabledDraft ?? titleNumbers?.enabled ?? false;
+  const titleNumber = titleNumberDraft === null ? titleNumbers?.nextNumber : Number(titleNumberDraft);
+  const titleNumberChanged = titleEnabled && titleNumber !== titleNumbers?.nextNumber;
+  const titleNumberInvalid = titleEnabled && titleNumbers !== null && titleNumberChanged && (
+    titleNumber === undefined || !Number.isInteger(titleNumber) || titleNumber < titleNumbers.nextNumber || titleNumber > 2_147_483_646
+  );
   const safeDraft = normalizeDraftSettings(draft);
   const certificateSemester = semestres.find(semestre => semestre.id === safeDraft.general.semestreActualId);
   const dateOverride = certificateSemester ? savedCertificateDates[certificateSemester.id] : undefined;
@@ -249,6 +261,21 @@ export default function SettingsPage() {
   useEffect(() => {
     if (loadingPermissions || !canViewSettings) return;
     let active = true;
+    const getTitleNextNumber = httpsCallable<undefined, TitleNumberSettings>(functions, 'getTitleNextNumber');
+    void getTitleNextNumber().then(({ data }) => {
+      if (active) setTitleNumbers(data);
+    }).catch((error) => {
+      console.error('Error loading title number:', error);
+      if (!active) return;
+      setMessage('No se pudo cargar el número de título siguiente.');
+      setMessageSeverity('error');
+    });
+    return () => { active = false; };
+  }, [canViewSettings, loadingPermissions]);
+
+  useEffect(() => {
+    if (loadingPermissions || !canViewSettings) return;
+    let active = true;
     const getCertificateNextNumber = httpsCallable<undefined, CertificateNumberSettings>(functions, 'getCertificateNextNumber');
     void getCertificateNextNumber().then(({ data }) => {
       if (!active) return;
@@ -291,6 +318,31 @@ export default function SettingsPage() {
       setMessageSeverity('error');
     } finally {
       setSavingCertificateNumber(false);
+    }
+  };
+
+  const handleSaveTitleNumber = async () => {
+    if (!canEditSettings || !titleNumbers || titleNumberInvalid) return;
+    setSavingTitleNumber(true);
+    setMessage(null);
+    try {
+      const saveTitleNextNumber = httpsCallable<Partial<TitleNumberSettings>, TitleNumberSettings>(functions, 'saveTitleNextNumber');
+      const { data } = await saveTitleNextNumber({
+        ...(titleEnabled !== titleNumbers.enabled ? { enabled: titleEnabled } : {}),
+        ...(titleNumberChanged ? { nextNumber: titleNumber } : {}),
+      });
+      setTitleNumbers(data);
+      setTitleEnabledDraft(null);
+      setTitleNumberDraft(null);
+      setMessage('Numeración de títulos guardada.');
+      setMessageSeverity('success');
+    } catch (error) {
+      const result = error as { message?: string; details?: TitleNumberSettings };
+      if (typeof result.details?.nextNumber === 'number') setTitleNumbers(result.details);
+      setMessage(result.message || 'No se pudo guardar el número de título siguiente.');
+      setMessageSeverity('error');
+    } finally {
+      setSavingTitleNumber(false);
     }
   };
 
@@ -955,6 +1007,37 @@ export default function SettingsPage() {
               onClick={() => void handleSaveCertificateDate()}
             >
               {savingCertificateDate ? 'Guardando…' : 'Guardar fecha'}
+            </Button>
+          </Stack>
+          <Box>
+            <Typography variant="h6" component="h3" sx={{ mb: 1 }}>Títulos</Typography>
+            <Divider />
+          </Box>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'flex-start' }}>
+            <FormControlLabel label="Activar numeración de títulos" control={
+              <Switch
+                checked={titleEnabled}
+                disabled={!canEditSettings || !titleNumbers || savingTitleNumber}
+                onChange={(_, checked) => setTitleEnabledDraft(checked)}
+              />
+            } />
+            <TextField
+              label="Número de título siguiente"
+              type="number"
+              value={titleNumberDraft ?? titleNumbers?.nextNumber ?? ''}
+              onChange={(event) => setTitleNumberDraft(event.target.value)}
+              disabled={!titleEnabled || !canEditSettings || !titleNumbers || savingTitleNumber}
+              error={titleNumberInvalid}
+              helperText={titleEnabled ? (titleNumberInvalid ? `Ingresa un entero desde ${titleNumbers?.nextNumber}.` : undefined) : 'El código usará 0000.'}
+              slotProps={{ htmlInput: { min: titleNumbers?.nextNumber ?? 1, max: 2_147_483_646, step: 1, inputMode: 'numeric' } }}
+              size="small"
+            />
+            <Button variant="outlined" sx={{ whiteSpace: 'nowrap' }}
+              disabled={!canEditSettings || !titleNumbers || titleNumberInvalid || savingTitleNumber
+                || (!titleNumberChanged && titleEnabled === titleNumbers.enabled)}
+              onClick={() => void handleSaveTitleNumber()}
+            >
+              {savingTitleNumber ? 'Guardando…' : 'Guardar numeración de títulos'}
             </Button>
           </Stack>
         </Stack>

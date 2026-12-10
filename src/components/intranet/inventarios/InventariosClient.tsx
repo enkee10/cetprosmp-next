@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import AddIcon from '@mui/icons-material/Add';
 import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
 import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined';
@@ -15,7 +15,6 @@ import {
 import type { GridColDef, GridPaginationModel } from '@mui/x-data-grid';
 import { esES } from '@mui/x-data-grid/locales';
 import { httpsCallable } from 'firebase/functions';
-import Modal1 from '@/components/Modal1';
 import IntranetDataGrid from '@/components/intranet/IntranetDataGrid';
 import IntranetListLayout from '@/components/intranet/IntranetListLayout';
 import { useIntranetPermissions } from '@/hooks/useIntranetPermissions';
@@ -55,9 +54,7 @@ function errorMessage(error: unknown, fallback: string) {
 
 type CatalogoRow = { id: string; nombre: string; codigo: string; vinculados: string };
 
-function Catalogo({ catalogo, tipo, children }: {
-  catalogo: CatalogoInventario; tipo: TipoInventario; children: ReactNode;
-}) {
+function Catalogo({ catalogo, tipo }: { catalogo: CatalogoInventario; tipo: TipoInventario }) {
   const [query, setQuery] = useState('');
   const [pagination, setPagination] = useState<GridPaginationModel>({ page: 0, pageSize: 30 });
   const ambientes = tipo === 'ambiente';
@@ -80,7 +77,8 @@ function Catalogo({ catalogo, tipo, children }: {
       {
         field: 'nombre', headerName: ambientes ? 'Ambiente' : 'Docente', minWidth: 150, flex: 1,
         renderCell: ({ row, tabIndex }) => (
-          <MuiLink component={Link} href={inventoryHref(tipo, row.id)} scroll={false} underline="hover" tabIndex={tabIndex}>
+          <MuiLink href={inventoryHref(tipo, row.id)} target="_blank" rel="noopener"
+            title="Abrir bienes en una pestaña nueva" underline="hover" tabIndex={tabIndex}>
             {row.nombre}
           </MuiLink>
         ),
@@ -119,13 +117,12 @@ function Catalogo({ catalogo, tipo, children }: {
         onPaginationModelChange={setPagination}
         localeText={{ ...localeGrid, noRowsLabel: query ? 'No hay coincidencias con la búsqueda.' : 'El catálogo aún no tiene registros.' }}
       />
-      {children}
     </IntranetListLayout>
   );
 }
 
-function Inventario({ tipo, item, ambientes, onClose }: {
-  tipo: TipoInventario; item: AmbienteInventario | DocenteInventario; ambientes: AmbienteInventario[]; onClose: () => void;
+function Inventario({ tipo, item, ambientes }: {
+  tipo: TipoInventario; item: AmbienteInventario | DocenteInventario; ambientes: AmbienteInventario[];
 }) {
   const { can } = useIntranetPermissions();
   const [pagina, setPagina] = useState<BienesPage | null>(null);
@@ -220,20 +217,26 @@ function Inventario({ tipo, item, ambientes, onClose }: {
   ], [cargando]);
 
   return (
-    <Modal1 open onClose={onClose} title={`Bienes · ${item.nombre}${esAmbiente ? ` (${item.codigo})` : ''}`} maxWidth="lg">
-      <Stack gap={1.5}>
-        <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1.5} useFlexGap flexWrap="wrap">
+    <IntranetListLayout title={`Bienes · ${item.nombre}${esAmbiente ? ` (${item.codigo})` : ''}`} commands={
+      <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1.5} useFlexGap flexWrap="wrap">
+        <Stack gap={0.5} alignItems="flex-start">
+          <MuiLink component={Link} href={inventoryHref(tipo)} underline="hover" variant="body2">
+            Volver a Inventarios
+          </MuiLink>
           <Typography variant="body2" color="text.secondary">
             {esAmbiente
               ? (item.responsables.length ? `Responsables · ${item.responsables.join(', ')}` : 'Sin responsable asignado')
               : 'Inventario por docente'}
           </Typography>
-          {can('inventarios', 'create') && (
-            <Button variant="outlined" startIcon={<AddIcon />} onClick={() => { setMensaje(''); setFicha({ bien: null }); }}>
-              Nuevo bien
-            </Button>
-          )}
         </Stack>
+        {can('inventarios', 'create') && (
+          <Button variant="outlined" startIcon={<AddIcon />} onClick={() => { setMensaje(''); setFicha({ bien: null }); }}>
+            Nuevo bien
+          </Button>
+        )}
+      </Stack>
+    }>
+      <Stack gap={1.5}>
         {mensaje && <Alert severity="success" onClose={() => setMensaje('')}>{mensaje}</Alert>}
         {error && (
           <Alert severity="error" action={<Button color="inherit" onClick={() => cambiarPagina([null])}>Recargar bienes</Button>}>
@@ -245,8 +248,7 @@ function Inventario({ tipo, item, ambientes, onClose }: {
           rows={pagina?.bienes ?? emptyBienes}
           columns={columns}
           loading={cargando}
-          autoHeight={false}
-          sx={{ height: 'min(58dvh, 570px)', minHeight: 180 }}
+          sx={{ minHeight: 180 }}
           paginationMode="server"
           paginationModel={{ page, pageSize: bienesPageSize }}
           onPaginationModelChange={paginar}
@@ -261,13 +263,12 @@ function Inventario({ tipo, item, ambientes, onClose }: {
             soloLectura={Boolean(ficha.bien) && !can('inventarios', 'edit')} onClose={() => setFicha(null)} onSave={guardar} />
         )}
       </Stack>
-    </Modal1>
+    </IntranetListLayout>
   );
 }
 
 export default function InventariosClient() {
   const params = useSearchParams();
-  const router = useRouter();
   const tipo = params.get('tipo') === 'docente' ? 'docente' : 'ambiente';
   const seleccionado = params.get('inventario');
   const { can, loading } = useIntranetPermissions();
@@ -290,7 +291,7 @@ export default function InventariosClient() {
 
   if (loading || !puedeVer || !catalogo) {
     return (
-      <IntranetListLayout title="Inventarios" showToolbar={false}>
+      <IntranetListLayout title={seleccionado ? 'Bienes' : 'Inventarios'} showToolbar={false}>
         {loading || (puedeVer && !error) ? (
           <LinearProgress aria-label={loading ? 'Cargando permisos' : 'Cargando catálogo'} />
         ) : !puedeVer ? (
@@ -306,13 +307,21 @@ export default function InventariosClient() {
     );
   }
 
-  return (
-    <Catalogo key={tipo} tipo={tipo} catalogo={catalogo}>
-      {item && (
-        <Inventario key={item.id} tipo={tipo} item={item} ambientes={catalogo.ambientes}
-          onClose={() => router.replace(inventoryHref(tipo), { scroll: false })} />
-      )}
-      {seleccionado && !item && <Alert severity="warning">El inventario seleccionado no existe.</Alert>}
-    </Catalogo>
-  );
+  if (item) {
+    return <Inventario key={`${tipo}:${item.id}`} tipo={tipo} item={item} ambientes={catalogo.ambientes} />;
+  }
+
+  if (seleccionado) {
+    return (
+      <IntranetListLayout title="Bienes" commands={
+        <MuiLink component={Link} href={inventoryHref(tipo)} underline="hover" variant="body2">
+          Volver a Inventarios
+        </MuiLink>
+      }>
+        <Alert severity="warning">El inventario seleccionado no existe.</Alert>
+      </IntranetListLayout>
+    );
+  }
+
+  return <Catalogo key={tipo} tipo={tipo} catalogo={catalogo} />;
 }

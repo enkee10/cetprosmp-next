@@ -10,6 +10,7 @@ import { requireAuthenticated, requirePermission } from "../core/permissions.js"
 import { DataConnectAppSetting, DataConnectAppSettingInput } from "../core/types.js";
 import { HIDE_OCCUPATIONAL_CURRICULUM_KEY } from "../planes/visibilityPolicy.js";
 import { certificateNumberSettings, readCertificateSequence, updateCertificateNumberSettings } from "../reportes/certificateSequence.js";
+import { readTitleSequence, titleNumberSettings, updateTitleNumberSettings } from "../reportes/titleSequence.js";
 import { getDateOnlyParts } from "../../shared/appDateTime.js";
 
 const USE_CROPPED_PHOTO_AS_STUDENT_AVATAR_KEY =
@@ -615,6 +616,16 @@ export const getCertificateNextNumber = https.onCall(async (_data, context) => {
 export const saveCertificateNextNumber = https.onCall(async (data, context) => {
   await requirePermission(context, "settings", "edit");
   return updateCertificateNumberSettings(data?.nextNumber, data?.reuseReleased, data?.reuseFromNumber);
+});
+
+export const getTitleNextNumber = https.onCall(async (_data, context) => {
+  await requirePermission(context, "settings", "view");
+  return titleNumberSettings(await readTitleSequence());
+});
+
+export const saveTitleNextNumber = https.onCall(async (data, context) => {
+  await requirePermission(context, "settings", "edit");
+  return updateTitleNumberSettings(data?.enabled, data?.nextNumber);
 });
 
 export async function updateCertificateIssueDate(semestreId: unknown, fecha: unknown) {

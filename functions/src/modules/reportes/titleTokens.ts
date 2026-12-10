@@ -3,6 +3,7 @@ import { dayInAppTimeZone, getDateOnlyParts } from "../../shared/appDateTime.js"
 export function buildTitleTokens(input: {
   nombres?: string | null; apellidoPaterno?: string | null; apellidoMaterno?: string | null; sexo?: string;
   nombreCompleto?: string | null; programa?: string | null; directora?: string | null; tituloAnio?: string | null;
+  dni?: string | null; numeroTitulo?: number | null;
   modulos: Array<{ titulo?: string | null; horas?: number | null }>;
   generatedAt: Date;
 }) {
@@ -32,8 +33,15 @@ export function buildTitleTokens(input: {
   });
   // The supplied resolution uses this legacy marker immediately after [modulo_2].
   tokens["[horas_modulo1]"] = input.modulos[1]?.horas;
+  const prefix = `${String(input.numeroTitulo ?? 0).padStart(4, "0")}-AT-`;
   return {
-    titulo: { ...tokens, "[programa de estudios]": input.programa?.toLocaleUpperCase("es-PE") },
+    titulo: {
+      ...tokens,
+      "[programa de estudios]": input.programa?.toLocaleUpperCase("es-PE"),
+      "0000-AT-": prefix,
+      "[dni-estudiante]": input.dni,
+      "[codigo registro institucional]": input.dni ? `${prefix}${input.dni}-${date.year}` : undefined,
+    },
     "resolucion-expedito": { ...tokens, "Que don ": input.sexo === "F" ? "Que doña " : undefined },
   };
 }

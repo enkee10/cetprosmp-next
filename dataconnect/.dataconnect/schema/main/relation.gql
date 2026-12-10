@@ -3721,6 +3721,15 @@ extend type CertificadoTituloDocumento {
     distinct: Boolean = false
   ): Int! @fdc_generated(from: "CertificadoTituloDocumento.moduloEstudianteId", purpose: QUERY_COUNT)
   """
+  ✨ Count the number of rows in the `CertificadoTituloDocumento` table where the `numeroTitulo` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  numeroTitulo_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "CertificadoTituloDocumento.numeroTitulo", purpose: QUERY_COUNT)
+  """
   ✨ Count the number of rows in the `CertificadoTituloDocumento` table where the `pdfPath` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
   """
   pdfPath_count(
@@ -3784,6 +3793,15 @@ extend type CertificadoTituloDocumento {
     distinct: Boolean = false
   ): Int @fdc_generated(from: "CertificadoTituloDocumento.moduloEstudianteId", purpose: QUERY_SUM)
   """
+  ✨ Sum the `numeroTitulo` field in the `CertificadoTituloDocumento` table.
+  """
+  numeroTitulo_sum(
+    """
+    Set to true to sum the distinct values.
+    """
+    distinct: Boolean = false
+  ): Int @fdc_generated(from: "CertificadoTituloDocumento.numeroTitulo", purpose: QUERY_SUM)
+  """
   ✨ Average the `grupoModuloId` field in the `CertificadoTituloDocumento` table.
   """
   grupoModuloId_avg(
@@ -3811,6 +3829,15 @@ extend type CertificadoTituloDocumento {
     distinct: Boolean = false
   ): Float @fdc_generated(from: "CertificadoTituloDocumento.moduloEstudianteId", purpose: QUERY_AVG)
   """
+  ✨ Average the `numeroTitulo` field in the `CertificadoTituloDocumento` table.
+  """
+  numeroTitulo_avg(
+    """
+    Set to true to average the distinct values.
+    """
+    distinct: Boolean = false
+  ): Float @fdc_generated(from: "CertificadoTituloDocumento.numeroTitulo", purpose: QUERY_AVG)
+  """
   ✨ Minimum of the `generadoEn` field in the `CertificadoTituloDocumento` table.
   """
   generadoEn_min: Timestamp @fdc_generated(from: "CertificadoTituloDocumento.generadoEn", purpose: QUERY_MIN)
@@ -3827,6 +3854,10 @@ extend type CertificadoTituloDocumento {
   """
   moduloEstudianteId_min: Int @fdc_generated(from: "CertificadoTituloDocumento.moduloEstudianteId", purpose: QUERY_MIN)
   """
+  ✨ Minimum of the `numeroTitulo` field in the `CertificadoTituloDocumento` table.
+  """
+  numeroTitulo_min: Int @fdc_generated(from: "CertificadoTituloDocumento.numeroTitulo", purpose: QUERY_MIN)
+  """
   ✨ Maximum of the `generadoEn` field in the `CertificadoTituloDocumento` table.
   """
   generadoEn_max: Timestamp @fdc_generated(from: "CertificadoTituloDocumento.generadoEn", purpose: QUERY_MAX)
@@ -3842,6 +3873,10 @@ extend type CertificadoTituloDocumento {
   ✨ Maximum of the `moduloEstudianteId` field in the `CertificadoTituloDocumento` table.
   """
   moduloEstudianteId_max: Int @fdc_generated(from: "CertificadoTituloDocumento.moduloEstudianteId", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `numeroTitulo` field in the `CertificadoTituloDocumento` table.
+  """
+  numeroTitulo_max: Int @fdc_generated(from: "CertificadoTituloDocumento.numeroTitulo", purpose: QUERY_MAX)
   """
   A generated field that is used for caching results in SDKs.
   """

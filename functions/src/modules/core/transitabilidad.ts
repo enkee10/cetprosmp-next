@@ -5,6 +5,10 @@ export function nombreConTransitabilidad(nombre: string | null | undefined, tran
   return `${titulo.replace(/\s*\(Trans\.(?:\s+\d+)?\)/gi, '').trim()} (Trans.${numero ? ` ${numero}` : ''})`;
 }
 
+export function nombreSinMarcaTransitabilidad(nombre: string | null | undefined) {
+  return (nombre ?? '').replace(/\(\s*trans(?:itabilidad)?[.…]*(?:\s*\d+)?\s*\)/gi, ' ').replace(/\s+/g, ' ').trim();
+}
+
 type InstanciaTransitabilidad = {
   moduloId: number;
   instancia?: number | null;

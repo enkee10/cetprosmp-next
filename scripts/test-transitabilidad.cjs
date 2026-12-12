@@ -4,6 +4,7 @@ const path = require('node:path');
 const Module = require('node:module');
 const { nombreConTransitabilidad, permiteTransitabilidad, asignarNumerosTransitabilidad } = require('../functions/lib/modules/core/transitabilidad.js');
 const { buildGrupoModuloNombreRelacional } = require('../functions/lib/modules/core/grupoModuloNombre.js');
+const { buildTitleTokens } = require('../functions/lib/modules/reportes/titleTokens.js');
 
 assert.equal(nombreConTransitabilidad('Panadería', false), 'Panadería');
 assert.equal(nombreConTransitabilidad('Panadería', null), 'Panadería');
@@ -31,19 +32,26 @@ const originalRequire = loaded.require.bind(loaded);
 loaded.require = name => name === '../core/dataConnectCore.js'
   ? { dataConnect: { executeGraphql: async () => { throw Error('Unexpected database request'); } } }
   : originalRequire(name);
-loaded._compile(fs.readFileSync(filename, 'utf8') + '\nexports.testHelpers = { getModuloDocumentName, fillInstitutionHeader, buildCertificateTokens, REPORTE_DETALLE_QUERY };', filename);
+loaded._compile(fs.readFileSync(filename, 'utf8') + '\nexports.testHelpers = { getCarreraName, getModuloDisplayName, getModuloDocumentName, fillInstitutionHeader, buildCertificateTokens, REPORTE_DETALLE_QUERY };', filename);
 const helpers = loaded.exports.testHelpers;
 const fixture = {
-  grupoModulo: { id: 1, transitabilidad: true, grupo: { ...context, turno: { nombre: 'Noche extendida' }, semestre: { titulo: '2026-2' } }, modulo: { titulo: 'Acondicionamiento y elaboración de productos de Panadería y Pastelería' } },
+  grupoModulo: {
+    id: 1, transitabilidad: true, grupo: { ...context, turno: { nombre: 'Noche extendida' }, semestre: { titulo: '2026-2' } },
+    modulo: { titulo: 'Acondicionamiento y elaboración de productos de Panadería y Pastelería', plan: { carrera: { nombre: '(TRANS. 2) Panadería y Pastelería (PFC)' } } },
+  },
   semestre: { titulo: '2026-2', fechaCertificado: '2026-11-17T17:00:00Z' }, opcionOcupacional: false,
   unidades: [], capacidades: [], promediosUnidad: [], estudiantes: [],
 };
-const expected = fixture.grupoModulo.modulo.titulo.toLocaleUpperCase('es-PE') + ' (Trans.)';
+const expected = fixture.grupoModulo.modulo.titulo.toLocaleUpperCase('es-PE');
+const expectedCareer = 'PANADERÍA Y PASTELERÍA (PFC)';
 assert.equal(helpers.getModuloDocumentName(fixture.grupoModulo, true), expected);
-for (const [mode, cell, turnoCell] of [['nomina', 'F12', 'AD13'], ['acta', 'AO6', 'AO10']]) {
+assert.equal(helpers.getModuloDisplayName(fixture.grupoModulo), `${fixture.grupoModulo.modulo.titulo} (Trans.)`);
+assert.equal(helpers.getModuloDocumentName({ nombre: '(Trans.) Logística (Transporte) (Trans. 1)' }), 'Logística (Transporte)');
+for (const [mode, cell, careerCell, turnoCell] of [['nomina', 'F12', 'R11', 'AD13'], ['acta', 'AO6', 'AO5', 'AO10']]) {
   const updates = [];
   helpers.fillInstitutionHeader(updates, 'Hoja', fixture, mode);
-  assert.equal(updates.find(update => update.range.endsWith(`!${cell}`))?.values[0][0], expected, `${mode} contains the marker in its module cell`);
+  assert.equal(updates.find(update => update.range.endsWith(`!${cell}`))?.values[0][0], expected);
+  assert.equal(updates.find(update => update.range.endsWith(`!${careerCell}`))?.values[0][0], expectedCareer);
   assert.equal(updates.find(update => update.range.endsWith(`!${turnoCell}`))?.values[0][0], 'NOCHE');
 }
 const opcionUpdates = [];
@@ -52,20 +60,24 @@ helpers.fillInstitutionHeader(opcionUpdates, 'Hoja', { ...fixture, opcionOcupaci
 assert.equal(opcionUpdates.find(update => update.range.endsWith('!AF13'))?.values[0][0], 'Noche');
 const tokens = helpers.buildCertificateTokens(fixture, { matriculaId: 1 }, '', 'TEST');
 assert.equal(tokens['[NOMBRE MODULO]'], expected);
+assert.equal(tokens['[CARRERA]'], expectedCareer);
 assert.equal(tokens['[turno]'], 'Noche');
 assert.equal(tokens['[TURNO]'], 'NOCHE');
+const title = buildTitleTokens({
+  programa: helpers.getCarreraName(fixture.grupoModulo),
+  modulos: [{ titulo: 'Panificación (Trans. 1)' }],
+  generatedAt: new Date('2026-12-11T17:00:00Z'),
+});
+assert.equal(title.titulo['[programa de estudios]'], expectedCareer);
+assert.equal(title['resolucion-expedito']['[programa de estudios]'], 'Panadería y Pastelería (PFC)');
+assert.equal(title['resolucion-expedito']['[modulo_1]'], 'Panificación');
 for (const numero of [1,2]) {
   fixture.grupoModulo.numeroTransitabilidad = numero;
-  const numberedName = expected.replace('(Trans.)', `(Trans. ${numero})`);
-  for (const [mode, cell] of [['nomina','F12'],['acta','AO6']]) {
-    const updates=[];
-    helpers.fillInstitutionHeader(updates,'Hoja',fixture,mode);
-    assert.equal(updates.find(update=>update.range.endsWith(`!${cell}`))?.values[0][0],numberedName);
-  }
-  assert.equal(helpers.buildCertificateTokens(fixture,{matriculaId:1},'','TEST')['[NOMBRE MODULO]'],numberedName);
+  assert.equal(helpers.getModuloDisplayName(fixture.grupoModulo), `${fixture.grupoModulo.modulo.titulo} (Trans. ${numero})`);
+  assert.equal(helpers.buildCertificateTokens(fixture, { matriculaId: 1 }, '', 'TEST')['[NOMBRE MODULO]'], expected);
 }
 assert(helpers.REPORTE_DETALLE_QUERY.includes('transitabilidad'), 'The document data query includes the mode');
 fixture.grupoModulo.transitabilidad = false;
 assert.equal(helpers.getModuloDocumentName(fixture.grupoModulo, true), fixture.grupoModulo.modulo.titulo.toLocaleUpperCase('es-PE'));
 assert(!fixture.grupoModulo.modulo.titulo.includes('(Trans.)'), 'The catalog title stays unchanged');
-console.log('Correcto: listas, sufijos por instancia, nóminas, actas y certificados distinguen transitabilidad sin modificar títulos regulares.');
+console.log('Se comprobó la marca de transitabilidad en listas y su omisión en nóminas, actas, certificados, títulos y resoluciones.');

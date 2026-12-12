@@ -10,6 +10,11 @@ const fixture = {
   estudiantes: [{ id: '207:1910', grupoModuloId: 207, moduloEstudianteId: 1910, matriculaId: 100, semestreId: 4, semestreCodigo: '26-2', estudianteNombre: 'PRUEBA LOCAL, Ana', grupoModuloNombre: 'Grupo ficticio', moduloNombre: 'Módulo ficticio', promedioFinal: 18, codigoInstitucional: 'CERTIFICADO-PRUEBA' }],
   documentos: ['certificado', 'titulo', 'resolucion-expedito'].map((tipoDocumento, index) => ({ id: index + 1, tipoDocumento, grupoModuloId: 207, moduloEstudianteId: 1910, pdfUrl: `http://127.0.0.1:3001/${tipoDocumento}.pdf`, pdfPath: `${tipoDocumento}.pdf`, excelUrl: `http://127.0.0.1:3001/${tipoDocumento}.docx`, excelPath: `${tipoDocumento}.docx`, generadoEn: '2026-12-06T22:00:00Z' })),
 };
+const batchFixture = {
+  ...fixture,
+  estudiantes: [...fixture.estudiantes, { ...fixture.estudiantes[0], id: '207:1911', moduloEstudianteId: 1911, matriculaId: 101, estudianteNombre: 'PRUEBA LOCAL, Luis' }],
+  documentos: [...fixture.documentos, { ...fixture.documentos[0], id: 4, moduloEstudianteId: 1911 }],
+};
 const mocks = {
   '@/lib/firebase': 'export const functions={};',
   '@/hooks/useAppSettings': 'const settings={general:{semestreActualId:4,mostrarCertificadosSinEfsrt:true}};export const useAppSettings=()=>({settings});',
@@ -23,11 +28,15 @@ const mocks = {
     if(name==='deleteTitulo'){
       window.fixture.documentos=window.fixture.documentos.filter(row=>row.tipoDocumento==='certificado');return{data:{filesRemoved:true}};
     }
+    if(name==='descargarCertificadosTitulosSeleccionados'){
+      await new Promise(resolve=>{window.completeBatch=resolve});
+      return{data:{formato:'word',file:{url:'http://localhost:3001/lote.docx'}}};
+    }
     return{data:{}};
   };`,
 };
 (async () => {
-  const bundle = await build({ stdin: { contents: `import React from'react';import{createRoot}from'react-dom/client';import View from'./src/app/(aplicacion)/intranet/reportes/certificados-titulos/page';window.fixture=${JSON.stringify(fixture)};window.originalDocuments=structuredClone(window.fixture.documentos);window.calls=[];window.opened=[];window.open=url=>window.opened.push(url);createRoot(document.getElementById('root')).render(<View/>);`, resolveDir: root, loader: 'tsx' },
+  const bundle = await build({ stdin: { contents: `import React from'react';import{createRoot}from'react-dom/client';import View from'./src/app/(aplicacion)/intranet/reportes/certificados-titulos/page';window.fixture=new URLSearchParams(location.search).has('lote')?${JSON.stringify(batchFixture)}:${JSON.stringify(fixture)};window.originalDocuments=structuredClone(window.fixture.documentos);window.calls=[];window.opened=[];window.open=url=>window.opened.push(url);createRoot(document.getElementById('root')).render(<View/>);`, resolveDir: root, loader: 'tsx' },
     bundle: true, write: false, jsx: 'automatic', format: 'iife', define: { 'process.env.NODE_ENV': '"development"' }, plugins: [{ name: 'fixtures', setup(builder) {
       builder.onResolve({ filter: /.*/ }, args => mocks[args.path] ? { path: args.path, namespace: 'mock' } : undefined);
       builder.onLoad({ filter: /.*/, namespace: 'mock' }, args => ({ contents: mocks[args.path], loader: 'tsx', resolveDir: root }));
@@ -72,7 +81,32 @@ const mocks = {
     await openMenu();
     assert((await page.getByRole('menuitem').allTextContents()).includes('Visualizar'));
     assert(!(await page.getByRole('menuitem').allTextContents()).includes('Ver resolución'));
+
+    await page.route('http://localhost:3001/lote.docx', route => route.fulfill({
+      path: path.join(root, 'functions/assets/reportes/certificados-plan-estudio.docx'),
+      contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      headers: { 'Content-Disposition': 'attachment; filename="lote.docx"' },
+    }));
+    await page.goto('http://127.0.0.1:3001/?lote=1');
+    for (const id of ['207:1910', '207:1911']) {
+      await page.locator(`[data-id="${id}"]`).getByRole('checkbox').check();
+    }
+    await page.getByRole('button', { name: 'Descargar', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Word unido', exact: true }).click();
+    const preparing = page.getByRole('button', { name: 'Preparando descarga…', exact: true });
+    await preparing.getByRole('progressbar').waitFor();
+    assert(await preparing.isDisabled());
+    const result = page.waitForEvent('download');
+    await page.evaluate(() => window.completeBatch());
+    assert.equal((await result).suggestedFilename(), 'lote.docx');
+    await page.getByRole('button', { name: 'Descargar', exact: true }).waitFor();
+    const downloadCall = await page.evaluate(() => window.calls.find(call => call.name === 'descargarCertificadosTitulosSeleccionados'));
+    assert.deepEqual(downloadCall.input, { tipoDocumento: 'certificado', formato: 'word', items: [
+      { grupoModuloId: 207, moduloEstudianteId: 1910 }, { grupoModuloId: 207, moduloEstudianteId: 1911 },
+    ] });
+    assert.match(page.url(), /\?lote=1$/);
+    assert.deepEqual(await page.evaluate(() => window.opened), []);
     assert.deepEqual(errors, []);
-    console.log('Navegador: seis opciones, PDF/Word correctos, eliminación conjunta, regeneración y vista de certificados conservada.');
+    console.log('Navegador: títulos y descarga real de Word unido, con indicador durante la espera y sin ventana emergente.');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

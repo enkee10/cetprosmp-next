@@ -81,7 +81,7 @@ async function main() {
     CERTIFICADOS_TITULOS_OPTIONS_QUERY: '', getConfiguredSemestreConsultaIds: async () => [9],
     approvedCertificateCandidates: async rows => new Set(rows.filter(row => row.matriculaId !== 15).map(row => `${row.grupoModuloId}:${row.matriculaId}`)),
     usesOpcionOcupacionalRules: () => false, semestreCodigo: () => '261',
-    getModuloDocumentName: () => 'Module', certificadoGrupoModuloLabel: () => 'Group',
+    getModuloDisplayName: () => 'Module', certificadoGrupoModuloLabel: () => 'Group',
     certificadoItemKey: item => `${item.grupoModuloId}:${item.moduloEstudianteId}`,
     getUserDisplayName: user => user.nombre, cleanText: value => String(value || ''),
   };
@@ -100,6 +100,7 @@ async function main() {
   const stored = new Map();
   const settingHandlers = load('functions/src/modules/settings/handlers.ts', {
     '../reportes/certificateEligibility.js': { CERTIFICATES_WITHOUT_EFSRT_KEY: api.CERTIFICATES_WITHOUT_EFSRT_KEY },
+    '../reportes/titleSequence.js': {},
     'firebase-functions/v1': { https: { onCall: handler => handler, HttpsError: Error } },
     '../core/docenteSemester.js': {},
     '../../dataconnectOperations.js': { INSERT_APP_SETTING_MUTATION: 'insert', UPDATE_APP_SETTING_MUTATION: 'update' },

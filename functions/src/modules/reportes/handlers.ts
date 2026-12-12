@@ -1,5 +1,5 @@
 import { approvedCertificateCandidates, CERTIFICATES_WITHOUT_EFSRT_KEY } from "./certificateEligibility.js";
-import { nombreConTransitabilidad } from '../core/transitabilidad.js';
+import { nombreConTransitabilidad, nombreSinMarcaTransitabilidad } from '../core/transitabilidad.js';
 import { dayInAppTimeZone, getDateOnlyParts, toDateOnlyInputValue, ageInAppTimeZone } from "../../shared/appDateTime.js";
 import { nombreGrupoDocumento, nombreTurnoDocumento } from "../../shared/turnoDocumento.js";
 import { randomUUID } from "crypto";
@@ -1007,7 +1007,7 @@ function semestreUltimoDigitoRomano(value?: string | null) {
 }
 
 function grupoModuloDisplayName(grupoModulo: ReporteGrupoModuloOption) {
-  return cleanText(nombreGrupoDocumento(grupoModulo.nombre) || getModuloDocumentName(grupoModulo) || `Grupo-modulo ${grupoModulo.id}`);
+  return cleanText(nombreGrupoDocumento(grupoModulo.nombre) || getModuloDisplayName(grupoModulo) || `Grupo-modulo ${grupoModulo.id}`);
 }
 
 function registroAcademicoFileName(tipoDocumento: ReportDocumentType, data: ReporteDocumentoData) {
@@ -1054,9 +1054,17 @@ function getModuloName(grupoModulo: ReporteGrupoModuloOption) {
   return cleanText(grupoModulo.nombre || grupoModulo.modulo?.titulo || grupoModulo.modulo?.tituloComercial || "");
 }
 
+function getModuloTitle(grupoModulo: ReporteGrupoModuloOption) {
+  return grupoModulo.modulo?.titulo || grupoModulo.modulo?.tituloComercial || nombreGrupoDocumento(grupoModulo.nombre);
+}
+
+function getModuloDisplayName(grupoModulo: ReporteGrupoModuloOption) {
+  return nombreConTransitabilidad(cleanText(getModuloTitle(grupoModulo)), grupoModulo.transitabilidad, grupoModulo.numeroTransitabilidad);
+}
+
 function getModuloDocumentName(grupoModulo: ReporteGrupoModuloOption, uppercase = false) {
-  const titulo = cleanText(grupoModulo.modulo?.titulo || grupoModulo.modulo?.tituloComercial || nombreGrupoDocumento(grupoModulo.nombre));
-  return nombreConTransitabilidad(uppercase ? titulo.toLocaleUpperCase('es-PE') : titulo, grupoModulo.transitabilidad, grupoModulo.numeroTransitabilidad);
+  const titulo = nombreSinMarcaTransitabilidad(getModuloTitle(grupoModulo));
+  return uppercase ? titulo.toLocaleUpperCase("es-PE") : titulo;
 }
 
 function getTurnoDocumentName(grupoModulo: ReporteGrupoModuloOption) {
@@ -1065,7 +1073,7 @@ function getTurnoDocumentName(grupoModulo: ReporteGrupoModuloOption) {
 
 function getCarreraName(grupoModulo: ReporteGrupoModuloOption) {
   const carrera = grupoModulo.modulo?.plan?.carrera;
-  return cleanText(carrera?.nombre || carrera?.titulo || carrera?.tituloComercial || carrera?.especialidad?.tituloComercial || carrera?.especialidad?.titulo || "");
+  return nombreSinMarcaTransitabilidad(carrera?.nombre || carrera?.titulo || carrera?.tituloComercial || carrera?.especialidad?.tituloComercial || carrera?.especialidad?.titulo);
 }
 
 function getDateValue(value: string | null | undefined) {
@@ -1335,7 +1343,13 @@ function storageUrl(bucketName: string, path: string, token: string) {
   return `https://firebasestorage.googleapis.com/v0/b/${bucketName}/o/${encodeURIComponent(path)}?alt=media&token=${token}`;
 }
 
-async function uploadBuffer(path: string, buffer: Buffer, contentType: string, fileName?: string) {
+async function uploadBuffer(
+  path: string,
+  buffer: Buffer,
+  contentType: string,
+  fileName?: string,
+  disposition: "inline" | "attachment" = "inline",
+) {
   const token = randomUUID();
   const bucket = getStorage().bucket();
   const asciiName = fileName?.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\x20-\x7e]|["\\]/g, "-");
@@ -1343,7 +1357,7 @@ async function uploadBuffer(path: string, buffer: Buffer, contentType: string, f
   await bucket.file(path).save(buffer, {
     contentType,
     metadata: {
-      ...(fileName ? { contentDisposition: `inline; filename="${asciiName}"; filename*=UTF-8''${encodedName}` } : {}),
+      ...(fileName ? { contentDisposition: `${disposition}; filename="${asciiName}"; filename*=UTF-8''${encodedName}` } : {}),
       metadata: { firebaseStorageDownloadTokens: token },
     },
   });
@@ -2865,17 +2879,19 @@ function buildCertificateTokens(
   notaEfsrt: number | null | undefined,
 ) {
   const turno = getTurnoDocumentName(data.grupoModulo);
+  const finModulo = semestreTitulo(data) === "2026-2"
+    ? data.semestre?.fin || data.grupoModulo.fin
+    : data.grupoModulo.fin || data.semestre?.fin;
 
   return {
-    "[APELLIDO PATERNO APELLIDO MATERNO, Nombres]": getStudentName(student),
+    "[APELLIDO PATERNO APELLIDO MATERNO, NOMBRES]": upperText(getStudentName(student)),
     "[codigo inscripcion]": cleanText(codigoInstitucional),
     "[NOMBRE MODULO]": getModuloDocumentName(data.grupoModulo, true),
     "[turno]": turno,
     "[TURNO]": upperText(turno),
-    "[carrera]": getCarreraName(data.grupoModulo),
-    "[CARRERA]": getCarreraName(data.grupoModulo).toLocaleUpperCase("es-PE"),
+    "[CARRERA]": upperText(getCarreraName(data.grupoModulo)),
     "[INICIO MODULO]": formatCertificateModuleDate(data.grupoModulo.inicio || data.semestre?.inicio, false),
-    "[FIN MODULO]": formatCertificateModuleDate(data.grupoModulo.fin || data.semestre?.fin, true),
+    "[FIN MODULO]": formatCertificateModuleDate(finModulo, true),
     "[CREDITOS MODULO]": data.grupoModulo.modulo?.creditos ?? "",
     "[HORAS MODULO]": data.grupoModulo.modulo?.horas ?? "",
     "[fecha actual larga]": getDocumentDateLong(data, "certificado"),
@@ -2964,7 +2980,7 @@ async function buildCertificadoTituloRows() {
     const semestreTitulo = grupoModulo.grupo?.semestre?.titulo ?? null;
     const codigo = semestreCodigo(semestreTitulo);
     const user = item.moduloEstudiante.matricula?.user ?? null;
-    const moduloNombre = getModuloDocumentName(grupoModulo);
+    const moduloNombre = getModuloDisplayName(grupoModulo);
     const grupoNombre = certificadoGrupoModuloLabel(grupoModulo);
     grupoModuloById.set(grupoModulo.id, {
       id: grupoModulo.id,
@@ -4184,6 +4200,7 @@ export const descargarCertificadosTitulosSeleccionados = runWith({ timeoutSecond
         await combineCertificateWordDocuments(buffers),
         WORD_CONTENT_TYPE,
         fileName,
+        "attachment",
       );
       return { formato, file };
     }

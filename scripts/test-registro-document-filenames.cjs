@@ -4,11 +4,18 @@ process.env.GOOGLE_CLOUD_PROJECT = 'cetprosmp-2026';
 const filename = path.resolve(process.argv[2] || 'functions', 'lib/modules/reportes/handlers.js');
 const loaded = new Module(filename, module);
 loaded.filename = filename; loaded.paths = Module._nodeModulePaths(path.dirname(filename));
-const saves = [], records = [];
+const saves = [], records = [], certificates = [];
+const storedWords = new Map();
 const originalRequire = loaded.require.bind(loaded);
 loaded.require = name => {
-  if (name === 'firebase-admin/storage') return {getStorage: () => ({bucket: () => ({name:'test-bucket',file: objectPath => ({save: async (buffer,options) => saves.push({objectPath,buffer,options})})})})};
-  if (name === '../core/dataConnectCore.js') return {dataConnect:{executeGraphql:async()=>{throw Error('Unexpected database request');}}};
+  if (name === 'firebase-admin/storage') return {getStorage: () => ({bucket: () => ({name:'test-bucket',file: objectPath => ({
+    save: async (buffer,options) => saves.push({objectPath,buffer,options}),
+    download: async () => { assert(storedWords.has(objectPath)); return [storedWords.get(objectPath)]; },
+  })})})};
+  if (name === '../core/dataConnectCore.js') return {dataConnect:{executeGraphql:async query=>{
+    assert.match(query, /ListCertificadoTituloDocumentosManual/);
+    return {data:{certificadoTituloDocumentos:certificates}};
+  }}};
   if (name === '../core/permissions.js') return {requirePermission:async()=>{}};
   if (name === '../datos-generales/service.js') return {getDatosGeneralesGlobales:async()=>({})};
   return originalRequire(name);
@@ -19,15 +26,25 @@ exports.testHelpers = {registroAcademicoFileName, uploadBuffer, generateReporteD
    buildReporteData = async()=>fixture;
    ensureTemplateInStorage = async()=>({buffer:Buffer.from('template')});
    fillReporte = ()=>{};
-   applyExcelUpdates = async()=>Buffer.from('excel');
-   convertXlsxToPdf = async()=>Buffer.from('pdf');
+   applyExcelUpdates = async (...args) => {
+     exports.testTemplateValues = args[10];
+     return Buffer.from('excel');
+   };
+   convertOfficeToPdf = async()=>Buffer.from('pdf');
    upsertRegistroAcademicoDocumento = async data=>data;
    listRegistrosAcademicosDocumentos = async()=>documents;
    docenteNameByGrupoModuloId = async()=>new Map();
  }};`, filename);
 const {registroAcademicoFileName,uploadBuffer,generateReporteDocumentoInternal,setup} = loaded.exports.testHelpers;
 const nombre = 'técnicas_de_tizado_tendido_y_corte_de_prendas_de_vestir_[Noche extendida] Lun-Vie_(Liliana Millán)';
-const fixture = {semestre:{titulo:'2026-1'},grupoModulo:{id:12,nombre,grupo:{semestre:{titulo:'2026-2'}},modulo:{}},estudiantes:[],unidades:[],opcionOcupacional:false};
+const fixture = {
+  semestre: { titulo: '2026-1' },
+  grupoModulo: {
+    id: 12, nombre, grupo: { semestre: { titulo: '2026-2' } }, transitabilidad: true, numeroTransitabilidad: 2,
+    modulo: { titulo: 'Corte (Trans. 2)', plan: { carrera: { nombre: '(Trans.) Confección (PFC)' } } },
+  },
+  estudiantes: [], unidades: [], opcionOcupacional: false,
+};
 const plain = nombre.replaceAll('_',' ').replace('[Noche extendida]', '[Noche]');
 function downloadedName(save) {
   const disposition=save.options.metadata.contentDisposition;
@@ -42,6 +59,11 @@ function downloadedName(save) {
   setup(fixture,records);
   for (const tipoDocumento of ['acta','nomina']) {
     const result = await generateReporteDocumentoInternal({tipoDocumento,grupoModuloId:12});
+    const valores = loaded.exports.testTemplateValues;
+    assert.equal(valores['[Nombre Carrera]'], 'Confección (PFC)');
+    assert.equal(valores['[Nombre Modulo]'], 'Corte');
+    assert.equal(valores['[programa de estudios]'], tipoDocumento === 'nomina' ? 'CONFECCIÓN (PFC)' : 'Confección (PFC)');
+    assert.equal(valores['[modulo]'], tipoDocumento === 'nomina' ? 'CORTE' : 'Corte');
     const prefix=tipoDocumento==='acta'?'Acta':'Nomina';
     for (const extension of ['pdf','xlsx']) {
       const save=saves.findLast(row=>row.objectPath.endsWith(`${tipoDocumento}-12.${extension}`));
@@ -59,5 +81,18 @@ function downloadedName(save) {
   }
   await uploadBuffer('certificado.pdf',Buffer.from('other'),'application/pdf');
   assert.equal(saves.at(-1).options.metadata.contentDisposition,undefined,'Other reports retain their download behavior');
+  const template = fs.readFileSync(path.resolve('functions/assets/reportes/certificados-plan-estudio.docx'));
+  const items = [1,2].map(moduloEstudianteId => ({grupoModuloId: 12, moduloEstudianteId}));
+  for (const item of items) {
+    const excelPath = `certificado-${item.moduloEstudianteId}.docx`;
+    certificates.push({...item, tipoDocumento:'certificado', excelPath});
+    storedWords.set(excelPath, template);
+  }
+  const batch = await loaded.exports.descargarCertificadosTitulosSeleccionados.run({tipoDocumento:'certificado',formato:'word',items},{});
+  const savedWord = saves.at(-1);
+  assert.equal(batch.file.path, savedWord.objectPath);
+  assert.match(batch.file.path, /\/lotes\/certificado-.*\.docx$/);
+  assert.match(savedWord.options.metadata.contentDisposition, /^attachment; filename="certificado-.*\.docx"/);
+  assert.equal(savedWord.options.contentType, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
   console.log('Correcto: nombres de Acta/Nomina, semestre, PDF/Excel, tildes, descarga individual, fallback y otros reportes. Sin acceso a datos ni almacenamiento reales.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

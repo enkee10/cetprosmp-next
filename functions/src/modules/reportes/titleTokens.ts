@@ -1,4 +1,5 @@
 import { dayInAppTimeZone, getDateOnlyParts } from "../../shared/appDateTime.js";
+import { nombreSinMarcaTransitabilidad } from "../core/transitabilidad.js";
 
 export function buildTitleTokens(input: {
   nombres?: string | null; apellidoPaterno?: string | null; apellidoMaterno?: string | null; sexo?: string;
@@ -28,7 +29,7 @@ export function buildTitleTokens(input: {
     "22 días del mes de diciembre del 2025": `${date.day} días del mes de ${month} del ${date.year}`,
   };
   input.modulos.forEach((modulo, index) => {
-    tokens[`[modulo_${index + 1}]`] = modulo.titulo;
+    tokens[`[modulo_${index + 1}]`] = modulo.titulo && nombreSinMarcaTransitabilidad(modulo.titulo);
     tokens[`[horas modulo_${index + 1}]`] = modulo.horas;
   });
   // The supplied resolution uses this legacy marker immediately after [modulo_2].

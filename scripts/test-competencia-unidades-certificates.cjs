@@ -31,10 +31,9 @@ async function readDocument(buffer) {
 }
 
 const sampleTokens = {
-  '[APELLIDO PATERNO APELLIDO MATERNO, Nombres]': 'Pérez & Díaz, Ana',
+  '[APELLIDO PATERNO APELLIDO MATERNO, NOMBRES]': 'PÉREZ & DÍAZ, ANA',
   '[codigo inscripcion]': '001-2026',
   '[NOMBRE MODULO]': 'Fabricación de estructuras',
-  '[carrera]': 'Mecánica de Producción',
   '[CARRERA]': 'MECÁNICA DE PRODUCCIÓN',
   '[INICIO MODULO]': '10 agosto',
   '[FIN MODULO]': '17 de diciembre de 2026',
@@ -57,7 +56,7 @@ async function main() {
       promedio, matriculaId: 9, unidadDidacticaId: index + 1,
     })),
   };
-  const student = { matriculaId: 9, matricula: { user: { nombre: 'Ana', apellidoPaterno: 'Pérez' } } };
+  const student = { matriculaId: 9, matricula: { user: { nombre: 'Ana', apellidoPaterno: 'Pérez &', apellidoMaterno: 'Díaz' } } };
   const rows = buildCertificateUnitRows(data, student);
   assert.deepEqual(rows.map(r => r.competencia), ['Tecnica','Tecnica','Tecnica','Empleabilidad 4','Empleabilidad 5']);
   assert.ok(rows[3].capacidades.includes('Capacidad conservada'));
@@ -102,14 +101,17 @@ async function main() {
     ...data,
     grupoModulo: {
       ...data.grupoModulo,
+      modulo: { ...data.grupoModulo.modulo, plan: { carrera: { nombre: 'Mecánica de Producción' } } },
       inicio: '2026-08-11T03:00:00Z',
       fin: '2026-12-18T03:00:00Z',
     },
-    semestre: { fin: '2026-12-23T00:00:00.000Z', fechaCertificado: null },
+    semestre: { titulo: '2026-1', fin: '2026-12-23T00:00:00.000Z', fechaCertificado: null },
   };
   const generatedTokens = buildCertificateTokens(datesData, student, '001-2026', 17.2);
   assert.equal(generatedTokens['[INICIO MODULO]'], sampleTokens['[INICIO MODULO]']);
   assert.equal(generatedTokens['[FIN MODULO]'], sampleTokens['[FIN MODULO]']);
+  assert.equal(generatedTokens['[APELLIDO PATERNO APELLIDO MATERNO, NOMBRES]'], sampleTokens['[APELLIDO PATERNO APELLIDO MATERNO, NOMBRES]']);
+  assert.equal(generatedTokens['[CARRERA]'], sampleTokens['[CARRERA]']);
   assert.equal(generatedTokens['[fecha actual larga]'], sampleTokens['[fecha actual larga]']);
   for (const key of ['[creditos EFSRT]', '[horas EFSRT]', '[nota EFSRT]']) {
     assert.equal(generatedTokens[key], sampleTokens[key]);
@@ -119,6 +121,13 @@ async function main() {
     semestre: { ...datesData.semestre, fechaCertificado: '2026-12-28' },
   }, student, '001-2026', 17);
   assert.equal(manualDateTokens['[fecha actual larga]'], '28 de diciembre del 2026');
+  const closingSemesterTokens = buildCertificateTokens({
+    ...datesData,
+    grupoModulo: { ...datesData.grupoModulo, fin: '2026-12-16T05:00:00Z' },
+    semestre: { titulo: '2026-2', fin: '2026-12-17T05:00:00Z', fechaCertificado: '2026-12-18' },
+  }, student, '001-2026', 17);
+  assert.equal(closingSemesterTokens['[FIN MODULO]'], '17 de diciembre de 2026');
+  assert.equal(closingSemesterTokens['[fecha actual larga]'], '18 de diciembre del 2026');
   const noIssueDate = buildCertificateTokens({
     ...datesData,
     semestre: { fin: null, fechaCertificado: null },
@@ -127,6 +136,9 @@ async function main() {
   const png = (background) => sharp({create: {width: 190, height: 224, channels: 4, background}}).png().toBuffer();
   const [firstAvatar, secondAvatar] = await Promise.all([png('#cc0000'), png('#0000cc')]);
   const first = await fillCertificateWord(template, { ...sampleTokens,
+    '[APELLIDO PATERNO APELLIDO MATERNO, NOMBRES]': generatedTokens['[APELLIDO PATERNO APELLIDO MATERNO, NOMBRES]'],
+    '[CARRERA]': generatedTokens['[CARRERA]'],
+    '[FIN MODULO]': closingSemesterTokens['[FIN MODULO]'],
     '[creditos EFSRT]': generatedTokens['[creditos EFSRT]'],
     '[horas EFSRT]': generatedTokens['[horas EFSRT]'],
     '[nota EFSRT]': generatedTokens['[nota EFSRT]'],
@@ -140,7 +152,7 @@ async function main() {
   }));
   const second = await fillCertificateWord(template, {
     ...sampleTokens,
-    '[APELLIDO PATERNO APELLIDO MATERNO, Nombres]': 'Flores Ríos, Luis',
+    '[APELLIDO PATERNO APELLIDO MATERNO, NOMBRES]': 'FLORES RÍOS, LUIS',
     '[nota EFSRT]': 20,
     '[fecha actual larga]': manualDateTokens['[fecha actual larga]'],
   }, denseRows, secondAvatar);
@@ -160,7 +172,7 @@ async function main() {
   assert.deepEqual(unitRows.slice(1, 6).map((row) => nodes(row, 'vMerge')[0]?.getAttributeNS(WORD_NS, 'val')),
     ['restart', 'continue', 'continue', undefined, undefined]);
   for (const [key, value] of Object.entries(sampleTokens)) {
-    if (key !== '[CARRERA]') assert.ok(text(doc.documentElement).includes(String(value)), key);
+    assert.ok(text(doc.documentElement).includes(String(value)), key);
   }
   assert.doesNotMatch(text(doc.documentElement), /\[[^\]]+\]/);
   assert.equal(nodes(doc, 'br').filter((br) => br.getAttributeNS(WORD_NS, 'type') === 'page').length, 1);
@@ -180,7 +192,7 @@ async function main() {
   const batch = await combineCertificateWordDocuments([second, first]);
   const { zip, doc: combined } = await readDocument(batch);
   const combinedText = text(combined.documentElement);
-  assert.ok(combinedText.indexOf('Flores Ríos, Luis') < combinedText.indexOf('Pérez & Díaz, Ana'));
+  assert.ok(combinedText.indexOf('FLORES RÍOS, LUIS') < combinedText.indexOf('PÉREZ & DÍAZ, ANA'));
   assert.equal(nodes(combined, 'sectPr').length, 2);
   const drawingIds = nodes(combined, 'docPr', DRAWING_NS).map((drawing) => drawing.getAttribute('id'));
   assert.equal(new Set(drawingIds).size, drawingIds.length);

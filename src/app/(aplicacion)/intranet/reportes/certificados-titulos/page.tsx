@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Box,
   Button,
+  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -307,16 +308,15 @@ export default function CertificadosTitulosPage() {
 
   const handleDownloadSelected = useCallback(async (formato: DownloadFormat) => {
     if (!selectedRows.length) return;
+    setToolbarDownloadAnchor(null);
     if (selectedHasMissingDocuments) {
       setMessage('Todos los estudiantes seleccionados deben tener documento generado.');
       setMessageSeverity('info');
-      setToolbarDownloadAnchor(null);
       return;
     }
     if (formato === 'word' && !selectedAllWord) {
       setMessage('Usa Generar para preparar en Word los certificados seleccionados que todavía están en Excel.');
       setMessageSeverity('info');
-      setToolbarDownloadAnchor(null);
       return;
     }
 
@@ -326,20 +326,25 @@ export default function CertificadosTitulosPage() {
       const descargarCertificadosTitulosSeleccionados = httpsCallable<
         { tipoDocumento: TipoDocumento; items: Array<{ grupoModuloId: number; moduloEstudianteId: number }>; formato: DownloadFormat },
         DownloadResponse
-      >(functions, 'descargarCertificadosTitulosSeleccionados');
+      >(functions, 'descargarCertificadosTitulosSeleccionados', { timeout: 180000 });
       const result = await descargarCertificadosTitulosSeleccionados({
         tipoDocumento,
         items: selectedItems(selectedRows),
         formato,
       });
-      openUrl(result.data.file.url);
+      const url = result.data.file?.url;
+      if (!url) throw new Error('No se recibió el archivo para descargar.');
+      if (formato === 'word' && selectedRows.length > 1) {
+        window.location.assign(url);
+      } else {
+        openUrl(url);
+      }
     } catch (err) {
       console.error('Error downloading certificados y titulos:', err);
       setMessage((err as { message?: string } | null)?.message || 'No se pudo preparar la descarga.');
       setMessageSeverity('error');
     } finally {
       setDownloading(false);
-      setToolbarDownloadAnchor(null);
     }
   }, [selectedAllWord, selectedHasMissingDocuments, selectedItems, selectedRows, tipoDocumento]);
 
@@ -539,11 +544,12 @@ export default function CertificadosTitulosPage() {
           </Button>
           <Button
             variant="outlined"
-            startIcon={<DownloadIcon />}
+            startIcon={downloading ? <CircularProgress size={18} color="inherit" /> : <DownloadIcon />}
+            aria-busy={downloading}
             disabled={downloading || selectedRows.length === 0 || selectedHasMissingDocuments}
             onClick={(event) => setToolbarDownloadAnchor(event.currentTarget)}
           >
-            Descargar
+            {downloading ? 'Preparando descarga…' : 'Descargar'}
           </Button>
           <Menu anchorEl={toolbarDownloadAnchor} open={Boolean(toolbarDownloadAnchor)} onClose={() => setToolbarDownloadAnchor(null)} disableScrollLock>
             <MenuItem onClick={() => void handleDownloadSelected('pdf')}>

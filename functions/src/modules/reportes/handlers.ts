@@ -115,6 +115,7 @@ type ReporteGrupoModuloOption = {
   } | null;
   modulo?: {
     id: number;
+    orden?: number | null;
     titulo?: string | null;
     tituloComercial?: string | null;
     competencias?: Array<{ id: number; nombre: string; tipo: string }>;
@@ -455,6 +456,7 @@ const REPORTE_DETALLE_QUERY = `
       }
       modulo {
         id
+        orden
         titulo
         tituloComercial
         competencias: competencias_on_modulo { id nombre tipo }
@@ -802,13 +804,15 @@ const LIST_CERTIFICADO_TITULO_DOCUMENTOS_QUERY = `
 `;
 
 const KEEP_CERTIFICATE_REGISTRY = `
-    certificado_updateMany(where: { id: { eq: $certificadoId } }, data: { actualizadoEn: $now })
+    certificado_updateMany(where: {
+      id: { eq: $certificadoId }, codigoInstitucional: { eq: $codigoInstitucional }
+    }, data: { actualizadoEn: $now })
       @check(expr: "this == 1", message: "${CERTIFICATE_DOCUMENT_CHANGED}")
 `;
 
 const INSERT_CERTIFICADO_TITULO_DOCUMENTO_MUTATION = `
   mutation InsertCertificadoTituloDocumento(
-    $certificadoId: Int!, $now: Timestamp!,
+    $certificadoId: Int!, $codigoInstitucional: String!, $now: Timestamp!,
     $data: CertificadoTituloDocumento_Data! @allow(fields: "tipoDocumento semestreCodigo grupoModuloId moduloEstudianteId pdfPath pdfUrl excelPath excelUrl generadoEn")
   ) @transaction {
     ${KEEP_CERTIFICATE_REGISTRY}
@@ -818,7 +822,7 @@ const INSERT_CERTIFICADO_TITULO_DOCUMENTO_MUTATION = `
 
 const UPDATE_CERTIFICADO_TITULO_DOCUMENTO_MUTATION = `
   mutation UpdateCertificadoTituloDocumento(
-    $certificadoId: Int!, $now: Timestamp!, $id: Int!, $previousPdf: String, $previousEditable: String,
+    $certificadoId: Int!, $codigoInstitucional: String!, $now: Timestamp!, $id: Int!, $previousPdf: String, $previousEditable: String,
     $data: CertificadoTituloDocumento_Data! @allow(fields: "semestreCodigo pdfPath pdfUrl excelPath excelUrl generadoEn")
   ) @transaction {
     ${KEEP_CERTIFICATE_REGISTRY}
@@ -1143,10 +1147,10 @@ function getCertificadoCodigoLag(data: ReporteDocumentoData) {
 function formatCodigoInstitucionalCertificado(input: {
   correlativo: number;
   codigoLag: number;
-  periodoNumero: number;
+  numeroModulo: number;
   anio: number;
 }) {
-  return `${String(input.correlativo).padStart(4, "0")}-${input.codigoLag}CM${input.periodoNumero}-${input.anio}`;
+  return `${String(input.correlativo).padStart(4, "0")}-${input.codigoLag}CM${input.numeroModulo}-${input.anio}`;
 }
 
 function getCivilDatePartsFromValue(value: string | Date | null | undefined) {
@@ -1453,6 +1457,7 @@ async function findCertificadoTituloDocumento(
 
 async function upsertCertificadoTituloDocumento(input: {
   certificadoId: number;
+  codigoInstitucional: string;
   tipoDocumento: CertificadoTituloTipo;
   semestreCodigo: string;
   grupoModuloId: number;
@@ -1471,7 +1476,7 @@ async function upsertCertificadoTituloDocumento(input: {
     generadoEn: input.generadoEn,
   };
 
-  const guard = { certificadoId: input.certificadoId, now: input.generadoEn };
+  const guard = { certificadoId: input.certificadoId, codigoInstitucional: input.codigoInstitucional, now: input.generadoEn };
   if (current?.id) {
     await dataConnect.executeGraphql(UPDATE_CERTIFICADO_TITULO_DOCUMENTO_MUTATION, { variables: {
       ...guard, id: current.id, data, previousPdf: current.pdfPath ?? null, previousEditable: current.excelPath ?? null,
@@ -1531,6 +1536,7 @@ async function ensureCertificadoRegistro(data: ReporteDocumentoData, student: Re
   const docenteId = data.grupoModulo.grupo?.personal?.id ?? null;
   const carreraId = data.grupoModulo.modulo?.plan?.carrera?.id ?? null;
   const codigoLag = getCertificadoCodigoLag(data);
+  const numeroModulo = data.grupoModulo.modulo?.orden;
   const { periodoNumero, anio } = getCertificadoSemestreParts(data);
 
   if (!semestreId) {
@@ -1538,6 +1544,9 @@ async function ensureCertificadoRegistro(data: ReporteDocumentoData, student: Re
   }
   if (!codigoLag) {
     throw new https.HttpsError("failed-precondition", "La carrera no tiene codigo LAG configurado.");
+  }
+  if (!numeroModulo || !Number.isInteger(numeroModulo) || numeroModulo < 1) {
+    throw new https.HttpsError("failed-precondition", "El módulo no tiene un número de orden válido en el programa de estudios.");
   }
   if (!periodoNumero || !anio) {
     throw new https.HttpsError("failed-precondition", "No se pudo determinar el periodo y anio del semestre.");
@@ -1547,7 +1556,7 @@ async function ensureCertificadoRegistro(data: ReporteDocumentoData, student: Re
     const sequence = await readCertificateSequence();
     const correlativo = certificateNumberToIssue(sequence);
     const insertData = {
-      codigoInstitucional: formatCodigoInstitucionalCertificado({ correlativo, codigoLag, periodoNumero, anio }),
+      codigoInstitucional: formatCodigoInstitucionalCertificado({ correlativo, codigoLag, numeroModulo, anio }),
       correlativo,
       codigoLag,
       periodoNumero,
@@ -3083,6 +3092,7 @@ async function generateCertificadoPlanEstudios(templateBuffer: Buffer, input: {
     const pdf = await uploadBuffer(pdfPath, pdfBuffer, "application/pdf", `${fileName}.pdf`);
     documento = await upsertCertificadoTituloDocumento({
       certificadoId: certificado.id,
+      codigoInstitucional: certificado.codigoInstitucional,
       tipoDocumento: "certificado",
       semestreCodigo: semestreCodigo(data.semestre?.titulo || data.grupoModulo.grupo?.semestre?.titulo),
       grupoModuloId: input.grupoModuloId,

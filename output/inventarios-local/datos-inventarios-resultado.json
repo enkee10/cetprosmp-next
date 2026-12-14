@@ -1,365 +1,1376 @@
 {
-  "verified": true,
   "environment": "local",
-  "sourceFile": "g:/Mi unidad/_PENDIENTES/Inventario/Datos Inventarios.xlsx",
-  "discardedFile": "INVENTARIO TALLERES DEL CETPRO SMP 2025 (1).xlsx",
-  "discardedGoods": 1953,
-  "discardedParents": [
-    "inventarioAmbientes/pel03-2025",
-    "inventarioDocentes/personal-20",
-    "inventarioDocentes/personal-21"
-  ],
-  "ambientes": 38,
-  "docentes": 26,
-  "remainingGoods": 0,
-  "renumbered": [
+  "projectId": "cetprosmp-2026",
+  "sourceFile": "G:/Mi unidad/_PENDIENTES/Inventario/Datos Inventarios.xlsx",
+  "sourceSha256": "d906a2d12713850a1824189f1b0a9c54bc7adb993a4e8cb477034581a491aeed",
+  "previousAmbientes": 38,
+  "previousDocentes": 26,
+  "goodsToDelete": 0,
+  "ambientes": 46,
+  "docentes": 27,
+  "responsables": 32,
+  "sinResponsable": [
     {
-      "fila": 11,
-      "originalCode": "T08",
-      "codigo": "T09",
-      "nombre": "Confeccion 1"
-    },
-    {
-      "fila": 12,
-      "originalCode": "T09",
-      "codigo": "T10",
-      "nombre": "Peluqueria"
-    },
-    {
-      "fila": 13,
-      "originalCode": "T09-ALM",
-      "codigo": "T10-ALM",
-      "nombre": "Peluqueria - Almacen"
-    },
-    {
-      "fila": 14,
-      "originalCode": "T10",
-      "codigo": "T11",
-      "nombre": "Tejido"
-    },
-    {
-      "fila": 15,
-      "originalCode": "T11",
-      "codigo": "T12",
-      "nombre": "Peluqueria 2"
-    },
-    {
-      "fila": 16,
-      "originalCode": "T12",
-      "codigo": "T13",
-      "nombre": "Manualidades"
-    },
-    {
-      "fila": 17,
-      "originalCode": "T13",
-      "codigo": "T14",
-      "nombre": "Confeccion 2"
-    },
-    {
-      "fila": 18,
-      "originalCode": "T14",
-      "codigo": "T15",
-      "nombre": "Soporte"
-    },
-    {
-      "fila": 19,
-      "originalCode": "T14-ALM",
-      "codigo": "T15-ALM",
-      "nombre": "Soporte - Almacen"
-    },
-    {
-      "fila": 20,
-      "originalCode": "T15",
-      "codigo": "T16",
-      "nombre": "Computo 1"
-    },
-    {
-      "fila": 21,
-      "originalCode": "T16",
-      "codigo": "T17",
-      "nombre": "Aula TICS"
-    },
-    {
-      "fila": 23,
-      "originalCode": "T17",
-      "codigo": "T18",
-      "nombre": "Panaderia"
-    },
-    {
-      "fila": 24,
-      "originalCode": "T17-ALM",
-      "codigo": "T18-ALM",
-      "nombre": "Panaderia - Almacen"
+      "codigo": "A22-ALM-ESCA-DIR",
+      "nombre": "Almacen de las escaleras cerca a la Direccion"
     }
   ],
-  "backupPath": "D:\\_Desarrollo\\cetprosmp-next\\tmp\\inventory-import\\before-replacing-wrong-file-1796155170832.json",
+  "addedDocentes": [
+    {
+      "id": "personal-21",
+      "nombre": "Mary Gloria Lazo Quispe"
+    }
+  ],
+  "aliases": {
+    "Richard Ramos": {
+      "personalId": 24,
+      "nombre": "Richard Ramos Ipanaque"
+    },
+    "Enrique Palomino": {
+      "personalId": 13,
+      "nombre": "Enrique Rafael Palomino Horna"
+    },
+    "María Saavedra": {
+      "personalId": 37,
+      "nombre": "Maria Luz Saavedra Madueño"
+    },
+    "Walter Guevara": {
+      "personalId": 30,
+      "nombre": "Walter Guevara Zelaya"
+    },
+    "Marcelina Torres": {
+      "personalId": 25,
+      "nombre": "Marcelina Torres Gonzáles de Charca"
+    },
+    "Isabel Moscol": {
+      "personalId": 32,
+      "nombre": "Rosa Isabel Moscol Flores"
+    },
+    "Alejandro Bazan": {
+      "personalId": 39,
+      "nombre": "alejandro BAZAN ORTIZ"
+    },
+    "Gabriel Virhuez": {
+      "personalId": 40,
+      "nombre": "gabriel david VIRHUEZ GOZALES"
+    },
+    "Dora Gonzalo": {
+      "personalId": 11,
+      "nombre": "Dora Gonzalo Bravo"
+    },
+    "María Blas": {
+      "personalId": 18,
+      "nombre": "María Blas Vega"
+    },
+    "Mary Lazo": {
+      "personalId": 21,
+      "nombre": "Mary Gloria Lazo Quispe"
+    },
+    "Guilliana Malca": {
+      "personalId": 36,
+      "nombre": "Guiliana MALCA CANCINO"
+    },
+    "Guissella Giraldo": {
+      "personalId": 35,
+      "nombre": "Guissela Pilar GIRALDO MATA"
+    },
+    "Susana Llacsa": {
+      "personalId": 38,
+      "nombre": "María Susana Llacsa Vicuña"
+    },
+    "Romelio Figueroa": {
+      "personalId": 33,
+      "nombre": "Romelio Figueroa Ávila"
+    },
+    "Isaias John Grijalba": {
+      "personalId": 34,
+      "nombre": "Isaias John Grijalba Villanueva"
+    },
+    "Doris Jimenez": {
+      "personalId": 12,
+      "nombre": "Doris Epifania Jimenez Palomino"
+    },
+    "Margarita Martines": {
+      "personalId": 23,
+      "nombre": "Margarita Edelmira Martinez Yanac"
+    },
+    "Maria Luz Saavedra": {
+      "personalId": 37,
+      "nombre": "Maria Luz Saavedra Madueño"
+    },
+    "Nieves": {
+      "personalId": 22,
+      "nombre": "Nieves Orfelinda SOLGORRE CAYTUIRO"
+    },
+    "Sara": {
+      "personalId": 28,
+      "nombre": "Sara Elvira OSTOS AGUILAR"
+    },
+    "Celedonia Postillon": {
+      "personalId": 10,
+      "nombre": "Celedonia Postillon Rodriguez"
+    },
+    "Maribel Evans": {
+      "personalId": 5,
+      "nombre": "Consuelo Maribel EVANS BERROCAL"
+    },
+    "Lila Jesus": {
+      "personalId": 16,
+      "nombre": "Lila Giovanna Jesus Limaymanta"
+    },
+    "Fanny Acuña": {
+      "personalId": 14,
+      "nombre": "Fanny Celina Acuña Flores"
+    },
+    "Sandra Meza": {
+      "personalId": 29,
+      "nombre": "Sandra Lourdes Meza Ramírez"
+    },
+    "Sonia Cordero": {
+      "personalId": 26,
+      "nombre": "Sonia Priscila Cordero Manrique"
+    },
+    "Liliana Millam": {
+      "personalId": 17,
+      "nombre": "Liliana Rocio Millan Mercado"
+    },
+    "Victor": {
+      "personalId": 27,
+      "nombre": "Victor Hugo Zamalloa Barrera"
+    },
+    "Jose Flores": {
+      "personalId": 15,
+      "nombre": "José María Flores Flores"
+    },
+    "Mirabal": {
+      "personalId": 31,
+      "nombre": "Walter Huber Miraval Olivas"
+    },
+    "Ana Maria": {
+      "personalId": 9,
+      "nombre": "Ana María Ramirez Diaz"
+    },
+    "Milton": {
+      "personalId": 19,
+      "nombre": "Milton Aguilar Lizana"
+    },
+    "Gabriel": {
+      "personalId": 40,
+      "nombre": "gabriel david VIRHUEZ GOZALES"
+    },
+    "Alejandro": {
+      "personalId": 39,
+      "nombre": "alejandro BAZAN ORTIZ"
+    }
+  },
+  "verified": true,
+  "verifiedAt": "2026-12-10T18:06:20.366Z",
+  "backupPath": "D:\\_Desarrollo\\cetprosmp-next\\tmp\\inventory-import\\before-current-replacement-1796925980198.json",
+  "remainingGoods": 0,
+  "personalUnchanged": true,
+  "ambientesImportados": [
+    {
+      "id": "a01-t01",
+      "codigo": "A01-T01",
+      "nombre": "Taller de Carpinteria - Teoria",
+      "responsables": [
+        "Richard Ramos Ipanaque"
+      ],
+      "responsablePersonalIds": [
+        24
+      ],
+      "orden": 2
+    },
+    {
+      "id": "a02-t01",
+      "codigo": "A02-T01",
+      "nombre": "Taller de Carpinteria",
+      "responsables": [
+        "Richard Ramos Ipanaque"
+      ],
+      "responsablePersonalIds": [
+        24
+      ],
+      "orden": 3
+    },
+    {
+      "id": "a03-cord",
+      "codigo": "A03-CORD",
+      "nombre": "Coordinación",
+      "responsables": [
+        "Enrique Rafael Palomino Horna",
+        "Maria Luz Saavedra Madueño"
+      ],
+      "responsablePersonalIds": [
+        13,
+        37
+      ],
+      "orden": 4
+    },
+    {
+      "id": "a04-cord-alm",
+      "codigo": "A04-CORD-ALM",
+      "nombre": "Coordinacion - Almacen",
+      "responsables": [
+        "Enrique Rafael Palomino Horna",
+        "Maria Luz Saavedra Madueño"
+      ],
+      "responsablePersonalIds": [
+        13,
+        37
+      ],
+      "orden": 5
+    },
+    {
+      "id": "a05-t02",
+      "codigo": "A05-T02",
+      "nombre": "Taller de Electricidad",
+      "responsables": [
+        "Walter Guevara Zelaya"
+      ],
+      "responsablePersonalIds": [
+        30
+      ],
+      "orden": 6
+    },
+    {
+      "id": "a06-t03",
+      "codigo": "A06-T03",
+      "nombre": "Taller de Cocina",
+      "responsables": [
+        "Marcelina Torres Gonzáles de Charca",
+        "Rosa Isabel Moscol Flores"
+      ],
+      "responsablePersonalIds": [
+        25,
+        32
+      ],
+      "orden": 7
+    },
+    {
+      "id": "a07-t03-alm",
+      "codigo": "A07-T03-ALM",
+      "nombre": "Taller de Cocina - Almacen",
+      "responsables": [
+        "Marcelina Torres Gonzáles de Charca",
+        "Rosa Isabel Moscol Flores"
+      ],
+      "responsablePersonalIds": [
+        25,
+        32
+      ],
+      "orden": 8
+    },
+    {
+      "id": "a08-kios",
+      "codigo": "A08-KIOS",
+      "nombre": "Kiosko",
+      "responsables": [
+        "alejandro BAZAN ORTIZ",
+        "gabriel david VIRHUEZ GOZALES"
+      ],
+      "responsablePersonalIds": [
+        39,
+        40
+      ],
+      "orden": 9
+    },
+    {
+      "id": "a09-alm-sshh",
+      "codigo": "A09-ALM-SSHH",
+      "nombre": "Almacen junto a los baños",
+      "responsables": [
+        "alejandro BAZAN ORTIZ",
+        "gabriel david VIRHUEZ GOZALES"
+      ],
+      "responsablePersonalIds": [
+        39,
+        40
+      ],
+      "orden": 10
+    },
+    {
+      "id": "a10-alm-espa",
+      "codigo": "A10-ALM-ESPA",
+      "nombre": "Almacen de al fondo",
+      "responsables": [
+        "alejandro BAZAN ORTIZ",
+        "gabriel david VIRHUEZ GOZALES"
+      ],
+      "responsablePersonalIds": [
+        39,
+        40
+      ],
+      "orden": 11
+    },
+    {
+      "id": "a11-sshh-aban",
+      "codigo": "A11-SSHH-ABAN",
+      "nombre": "Servicios higienicos abandonados",
+      "responsables": [
+        "alejandro BAZAN ORTIZ",
+        "gabriel david VIRHUEZ GOZALES"
+      ],
+      "responsablePersonalIds": [
+        39,
+        40
+      ],
+      "orden": 12
+    },
+    {
+      "id": "a12-sshh-var",
+      "codigo": "A12-SSHH-VAR",
+      "nombre": "Servicios higienicos de varones",
+      "responsables": [
+        "alejandro BAZAN ORTIZ",
+        "gabriel david VIRHUEZ GOZALES"
+      ],
+      "responsablePersonalIds": [
+        39,
+        40
+      ],
+      "orden": 13
+    },
+    {
+      "id": "a13-t15",
+      "codigo": "A13-T15",
+      "nombre": "Taller de Panaderia",
+      "responsables": [
+        "Dora Gonzalo Bravo",
+        "María Blas Vega",
+        "Mary Gloria Lazo Quispe"
+      ],
+      "responsablePersonalIds": [
+        11,
+        18,
+        21
+      ],
+      "orden": 14
+    },
+    {
+      "id": "a14-t15-alm",
+      "codigo": "A14-T15-ALM",
+      "nombre": "Taler de Panaderia - Almacen",
+      "responsables": [
+        "Dora Gonzalo Bravo",
+        "María Blas Vega",
+        "Mary Gloria Lazo Quispe"
+      ],
+      "responsablePersonalIds": [
+        11,
+        18,
+        21
+      ],
+      "orden": 15
+    },
+    {
+      "id": "a15-alm-esca-sshh",
+      "codigo": "A15-ALM-ESCA-SSHH",
+      "nombre": "Almacen de las escaleras cerca al baño",
+      "responsables": [
+        "alejandro BAZAN ORTIZ",
+        "gabriel david VIRHUEZ GOZALES"
+      ],
+      "responsablePersonalIds": [
+        39,
+        40
+      ],
+      "orden": 16
+    },
+    {
+      "id": "a16-aud",
+      "codigo": "A16-AUD",
+      "nombre": "Auditorio",
+      "responsables": [
+        "alejandro BAZAN ORTIZ",
+        "gabriel david VIRHUEZ GOZALES"
+      ],
+      "responsablePersonalIds": [
+        39,
+        40
+      ],
+      "orden": 17
+    },
+    {
+      "id": "a17-pat-trac",
+      "codigo": "A17-PAT-TRAC",
+      "nombre": "Patio Tracero",
+      "responsables": [
+        "alejandro BAZAN ORTIZ",
+        "gabriel david VIRHUEZ GOZALES"
+      ],
+      "responsablePersonalIds": [
+        39,
+        40
+      ],
+      "orden": 18
+    },
+    {
+      "id": "a18-sshh-doce",
+      "codigo": "A18-SSHH-DOCE",
+      "nombre": "Servicios  Higienicos Docentes femeninos",
+      "responsables": [
+        "alejandro BAZAN ORTIZ",
+        "gabriel david VIRHUEZ GOZALES"
+      ],
+      "responsablePersonalIds": [
+        39,
+        40
+      ],
+      "orden": 19
+    },
+    {
+      "id": "a19-sshh-damas",
+      "codigo": "A19-SSHH-DAMAS",
+      "nombre": "Servicios Higienicos Damas",
+      "responsables": [
+        "alejandro BAZAN ORTIZ",
+        "gabriel david VIRHUEZ GOZALES"
+      ],
+      "responsablePersonalIds": [
+        39,
+        40
+      ],
+      "orden": 20
+    },
+    {
+      "id": "a20-secr",
+      "codigo": "A20-SECR",
+      "nombre": "Secretaria",
+      "responsables": [
+        "Guiliana MALCA CANCINO",
+        "Guissela Pilar GIRALDO MATA"
+      ],
+      "responsablePersonalIds": [
+        36,
+        35
+      ],
+      "orden": 21
+    },
+    {
+      "id": "a21-dir",
+      "codigo": "A21-DIR",
+      "nombre": "Direccion",
+      "responsables": [
+        "María Susana Llacsa Vicuña"
+      ],
+      "responsablePersonalIds": [
+        38
+      ],
+      "orden": 22
+    },
+    {
+      "id": "a22-alm-esca-dir",
+      "codigo": "A22-ALM-ESCA-DIR",
+      "nombre": "Almacen de las escaleras cerca a la Direccion",
+      "responsables": [],
+      "responsablePersonalIds": [],
+      "orden": 23
+    },
+    {
+      "id": "a23-t04",
+      "codigo": "A23-T04",
+      "nombre": "Bordados",
+      "responsables": [
+        "Romelio Figueroa Ávila"
+      ],
+      "responsablePersonalIds": [
+        33
+      ],
+      "orden": 24
+    },
+    {
+      "id": "a24-t04-pasi",
+      "codigo": "A24-T04-PASI",
+      "nombre": "Pasillo de Bordados",
+      "responsables": [
+        "Romelio Figueroa Ávila"
+      ],
+      "responsablePersonalIds": [
+        33
+      ],
+      "orden": 25
+    },
+    {
+      "id": "a25-t05",
+      "codigo": "A25-T05",
+      "nombre": "Cuero y Calzado",
+      "responsables": [
+        "Isaias John Grijalba Villanueva",
+        "Doris Epifania Jimenez Palomino"
+      ],
+      "responsablePersonalIds": [
+        34,
+        12
+      ],
+      "orden": 26
+    },
+    {
+      "id": "a26-t05",
+      "codigo": "A26-T05",
+      "nombre": "Cuero y Calzado  - Teoria",
+      "responsables": [
+        "Isaias John Grijalba Villanueva",
+        "Doris Epifania Jimenez Palomino"
+      ],
+      "responsablePersonalIds": [
+        34,
+        12
+      ],
+      "orden": 27
+    },
+    {
+      "id": "a27-pat",
+      "codigo": "A27-PAT",
+      "nombre": "Patio Principal",
+      "responsables": [
+        "alejandro BAZAN ORTIZ",
+        "gabriel david VIRHUEZ GOZALES"
+      ],
+      "responsablePersonalIds": [
+        39,
+        40
+      ],
+      "orden": 28
+    },
+    {
+      "id": "a28-pat-case",
+      "codigo": "A28-PAT-CASE",
+      "nombre": "Patio Caseta Guardiania",
+      "responsables": [
+        "alejandro BAZAN ORTIZ",
+        "gabriel david VIRHUEZ GOZALES"
+      ],
+      "responsablePersonalIds": [
+        39,
+        40
+      ],
+      "orden": 29
+    },
+    {
+      "id": "a29-pat-case-2",
+      "codigo": "A29-PAT-CASE-2",
+      "nombre": "Patio Caseta Informes",
+      "responsables": [
+        "alejandro BAZAN ORTIZ",
+        "gabriel david VIRHUEZ GOZALES"
+      ],
+      "responsablePersonalIds": [
+        39,
+        40
+      ],
+      "orden": 30
+    },
+    {
+      "id": "a30-pat-grut",
+      "codigo": "A30-PAT-GRUT",
+      "nombre": "Patio Gruta",
+      "responsables": [
+        "alejandro BAZAN ORTIZ",
+        "gabriel david VIRHUEZ GOZALES"
+      ],
+      "responsablePersonalIds": [
+        39,
+        40
+      ],
+      "orden": 31
+    },
+    {
+      "id": "a31-pat-pasi",
+      "codigo": "A31-PAT-PASI",
+      "nombre": "Pasillos del patio principal",
+      "responsables": [
+        "alejandro BAZAN ORTIZ",
+        "gabriel david VIRHUEZ GOZALES"
+      ],
+      "responsablePersonalIds": [
+        39,
+        40
+      ],
+      "orden": 32
+    },
+    {
+      "id": "a32-t06",
+      "codigo": "A32-T06",
+      "nombre": "Confeccion 1 - Teoria",
+      "responsables": [
+        "Margarita Edelmira Martinez Yanac",
+        "Maria Luz Saavedra Madueño"
+      ],
+      "responsablePersonalIds": [
+        23,
+        37
+      ],
+      "orden": 33
+    },
+    {
+      "id": "a33-t06",
+      "codigo": "A33-T06",
+      "nombre": "Confeccion 1",
+      "responsables": [
+        "Margarita Edelmira Martinez Yanac",
+        "Maria Luz Saavedra Madueño"
+      ],
+      "responsablePersonalIds": [
+        23,
+        37
+      ],
+      "orden": 34
+    },
+    {
+      "id": "a34-t07",
+      "codigo": "A34-T07",
+      "nombre": "Peluqueria",
+      "responsables": [
+        "Nieves Orfelinda SOLGORRE CAYTUIRO",
+        "Sara Elvira OSTOS AGUILAR"
+      ],
+      "responsablePersonalIds": [
+        22,
+        28
+      ],
+      "orden": 35
+    },
+    {
+      "id": "a35-t07-alm",
+      "codigo": "A35-T07-ALM",
+      "nombre": "Peluqueria - Almacen",
+      "responsables": [
+        "Nieves Orfelinda SOLGORRE CAYTUIRO",
+        "Sara Elvira OSTOS AGUILAR"
+      ],
+      "responsablePersonalIds": [
+        22,
+        28
+      ],
+      "orden": 36
+    },
+    {
+      "id": "a36-t08",
+      "codigo": "A36-T08",
+      "nombre": "Tejido",
+      "responsables": [
+        "Celedonia Postillon Rodriguez"
+      ],
+      "responsablePersonalIds": [
+        10
+      ],
+      "orden": 37
+    },
+    {
+      "id": "a37-alm-sumi",
+      "codigo": "A37-ALM-SUMI",
+      "nombre": "Almacen de Suministros",
+      "responsables": [
+        "María Susana Llacsa Vicuña"
+      ],
+      "responsablePersonalIds": [
+        38
+      ],
+      "orden": 38
+    },
+    {
+      "id": "a38-t09",
+      "codigo": "A38-T09",
+      "nombre": "Peluqueria 2",
+      "responsables": [
+        "Consuelo Maribel EVANS BERROCAL",
+        "Lila Giovanna Jesus Limaymanta"
+      ],
+      "responsablePersonalIds": [
+        5,
+        16
+      ],
+      "orden": 39
+    },
+    {
+      "id": "a39-t10",
+      "codigo": "A39-T10",
+      "nombre": "Manualidades",
+      "responsables": [
+        "Fanny Celina Acuña Flores",
+        "Sandra Lourdes Meza Ramírez"
+      ],
+      "responsablePersonalIds": [
+        14,
+        29
+      ],
+      "orden": 40
+    },
+    {
+      "id": "a40-t11",
+      "codigo": "A40-T11",
+      "nombre": "Confeccion 2",
+      "responsables": [
+        "Sonia Priscila Cordero Manrique",
+        "Liliana Rocio Millan Mercado"
+      ],
+      "responsablePersonalIds": [
+        26,
+        17
+      ],
+      "orden": 41
+    },
+    {
+      "id": "a41-t12",
+      "codigo": "A41-T12",
+      "nombre": "Soporte",
+      "responsables": [
+        "Victor Hugo Zamalloa Barrera",
+        "José María Flores Flores",
+        "Walter Huber Miraval Olivas"
+      ],
+      "responsablePersonalIds": [
+        27,
+        15,
+        31
+      ],
+      "orden": 42
+    },
+    {
+      "id": "a42-t12-alm",
+      "codigo": "A42-T12-ALM",
+      "nombre": "Soporte - Almacen",
+      "responsables": [
+        "Victor Hugo Zamalloa Barrera",
+        "José María Flores Flores",
+        "Walter Huber Miraval Olivas"
+      ],
+      "responsablePersonalIds": [
+        27,
+        15,
+        31
+      ],
+      "orden": 43
+    },
+    {
+      "id": "a43-t13",
+      "codigo": "A43-T13",
+      "nombre": "Computo 1",
+      "responsables": [
+        "Ana María Ramirez Diaz",
+        "Milton Aguilar Lizana"
+      ],
+      "responsablePersonalIds": [
+        9,
+        19
+      ],
+      "orden": 44
+    },
+    {
+      "id": "a44-t14",
+      "codigo": "A44-T14",
+      "nombre": "Aula TICS",
+      "responsables": [
+        "Enrique Rafael Palomino Horna"
+      ],
+      "responsablePersonalIds": [
+        13
+      ],
+      "orden": 45
+    },
+    {
+      "id": "a45-coe",
+      "codigo": "A45-COE",
+      "nombre": "COE",
+      "responsables": [
+        "alejandro BAZAN ORTIZ",
+        "gabriel david VIRHUEZ GOZALES"
+      ],
+      "responsablePersonalIds": [
+        39,
+        40
+      ],
+      "orden": 46
+    },
+    {
+      "id": "a46-2pis-pasi",
+      "codigo": "A46-2PIS-PASI",
+      "nombre": "Corredor 2do Piso",
+      "responsables": [
+        "gabriel david VIRHUEZ GOZALES",
+        "alejandro BAZAN ORTIZ"
+      ],
+      "responsablePersonalIds": [
+        40,
+        39
+      ],
+      "orden": 47
+    }
+  ],
   "docentesAsociados": [
     {
-      "id": "personal-24",
-      "nombre": "Richard Ramos Ipanaque",
-      "userId": 1055,
-      "personalId": 24,
-      "documentId": "1NAoISe57EN4r48dQE2bfshW3MyH",
-      "ambienteIds": [
-        "t01",
-        "t02"
-      ]
-    },
-    {
-      "id": "personal-30",
-      "nombre": "Walter Guevara Zelaya",
-      "userId": 1060,
-      "personalId": 30,
-      "documentId": "VDpk9BfzBtp2yhnddeSN1cbzZA2j",
-      "ambienteIds": [
-        "t03"
-      ]
-    },
-    {
-      "id": "personal-25",
-      "nombre": "Marcelina Torres Gonzáles de Charca",
-      "userId": 1052,
-      "personalId": 25,
-      "documentId": "z79yCTcQxRr4RForizLNfzmDudfL",
-      "ambienteIds": [
-        "t04"
-      ]
-    },
-    {
-      "id": "personal-32",
-      "nombre": "Rosa Isabel Moscol Flores",
-      "userId": 1043,
-      "personalId": 32,
-      "documentId": "9tzsLL0pXvzQggJGPqznlWcqjvsr",
-      "ambienteIds": [
-        "t04"
-      ]
-    },
-    {
-      "id": "personal-33",
-      "nombre": "Romelio Figueroa Ávila",
-      "userId": 1054,
-      "personalId": 33,
-      "documentId": "tExSwNMl6Muv0wEmVyHQR2FWYtaw",
-      "ambienteIds": [
-        "t05"
-      ]
-    },
-    {
-      "id": "personal-34",
-      "nombre": "Isaias John Grijalba Villanueva",
-      "userId": 1042,
-      "personalId": 34,
-      "documentId": "7z0E1foyJygx1bloNnkKcwAsVzoS",
-      "ambienteIds": [
-        "t06",
-        "t07"
-      ]
-    },
-    {
-      "id": "personal-12",
-      "nombre": "Doris Epifania Jimenez Palomino",
-      "userId": 1040,
-      "personalId": 12,
-      "documentId": "C7WSXu6NTe6vKOCPaQP6NURd3Pot",
-      "ambienteIds": [
-        "t06",
-        "t07"
-      ]
-    },
-    {
-      "id": "personal-23",
-      "nombre": "Margarita Edelmira Martinez Yanac",
-      "userId": 1051,
-      "personalId": 23,
-      "documentId": "yH2pYEwFc9kifY22soGmQLdIOelL",
-      "ambienteIds": [
-        "t08",
-        "t09"
-      ]
-    },
-    {
-      "id": "personal-37",
-      "nombre": "Maria Luz Saavedra Madueño",
-      "userId": 1065,
-      "personalId": 37,
-      "documentId": "cDmwcWXgBgJoK2ZLwXLph9PBwYtA",
-      "ambienteIds": [
-        "t08",
-        "t09"
-      ]
-    },
-    {
-      "id": "personal-22",
-      "nombre": "Nieves Orfelinda SOLGORRE CAYTUIRO",
-      "userId": 1053,
-      "personalId": 22,
-      "documentId": "stIYrQkjRbakgegUeEXWNf0IN0g4",
-      "ambienteIds": [
-        "t10"
-      ]
-    },
-    {
-      "id": "personal-28",
-      "nombre": "Sara Elvira OSTOS AGUILAR",
-      "userId": 1058,
-      "personalId": 28,
-      "documentId": "bLScdqxphmk11P2M2kyuLaeJWNqs",
-      "ambienteIds": [
-        "t10"
-      ]
-    },
-    {
       "id": "personal-10",
-      "nombre": "Celedonia Postillon Rodriguez",
-      "userId": 1038,
       "personalId": 10,
       "documentId": "uDdsmOpffFwfJfWiyyyuzhpf32pw",
       "ambienteIds": [
-        "t11"
-      ]
+        "a36-t08"
+      ],
+      "nombre": "Celedonia Postillon Rodriguez",
+      "userId": 1038
     },
     {
-      "id": "personal-5",
-      "nombre": "Consuelo Maribel EVANS BERROCAL",
-      "userId": 1037,
-      "personalId": 5,
-      "documentId": "y6KZOwiREW6rrJrNwd9Dq0i7dkkx",
+      "id": "personal-11",
+      "personalId": 11,
+      "documentId": "zc5ux0m4kH1t0wn58b4tjKWMjgLs",
       "ambienteIds": [
-        "t12"
-      ]
+        "a13-t15",
+        "a14-t15-alm"
+      ],
+      "nombre": "Dora Gonzalo Bravo",
+      "userId": 1039
     },
     {
-      "id": "personal-16",
-      "nombre": "Lila Giovanna Jesus Limaymanta",
-      "userId": 1045,
-      "personalId": 16,
-      "documentId": "H8cpeZkMJWDu2Sfw21jWqknvhnnx",
+      "id": "personal-12",
+      "personalId": 12,
+      "documentId": "C7WSXu6NTe6vKOCPaQP6NURd3Pot",
       "ambienteIds": [
-        "t12"
+        "a25-t05",
+        "a26-t05"
+      ],
+      "nombre": "Doris Epifania Jimenez Palomino",
+      "userId": 1040
+    },
+    {
+      "id": "personal-13",
+      "personalId": 13,
+      "documentId": "jiqXveE41LHux89eDraOFp9YCxOD",
+      "nombre": "Enrique Rafael Palomino Horna",
+      "userId": 970,
+      "ambienteIds": [
+        "a03-cord",
+        "a04-cord-alm",
+        "a44-t14"
       ]
     },
     {
       "id": "personal-14",
-      "nombre": "Fanny Celina Acuña Flores",
-      "userId": 1041,
       "personalId": 14,
       "documentId": "743UqYgaivbpvX9f14AUHKHRuJLH",
       "ambienteIds": [
-        "t13"
-      ]
-    },
-    {
-      "id": "personal-29",
-      "nombre": "Sandra Lourdes Meza Ramírez",
-      "userId": 1057,
-      "personalId": 29,
-      "documentId": "5ycI8mEdPPqV6RBySokMRhFE3axG",
-      "ambienteIds": [
-        "t13"
-      ]
-    },
-    {
-      "id": "personal-26",
-      "nombre": "Sonia Priscila Cordero Manrique",
-      "userId": 1056,
-      "personalId": 26,
-      "documentId": "YSVCGzDbQtoGoAWrUAaM4Op4Horw",
-      "ambienteIds": [
-        "t14"
-      ]
-    },
-    {
-      "id": "personal-17",
-      "nombre": "Liliana Rocio Millan Mercado",
-      "userId": 1046,
-      "personalId": 17,
-      "documentId": "jTxCmEjbpwbDL0Tmv5Il1UAYEPuL",
-      "ambienteIds": [
-        "t14"
-      ]
-    },
-    {
-      "id": "personal-27",
-      "nombre": "Victor Hugo Zamalloa Barrera",
-      "userId": 1059,
-      "personalId": 27,
-      "documentId": "lGZnuuIov2pwUy81Mj2Y8XkmP9st",
-      "ambienteIds": [
-        "t15"
-      ]
+        "a39-t10"
+      ],
+      "nombre": "Fanny Celina Acuña Flores",
+      "userId": 1041
     },
     {
       "id": "personal-15",
-      "nombre": "José María Flores Flores",
-      "userId": 1044,
       "personalId": 15,
       "documentId": "iKHHHGkG7y88o9uR1rREBkLZ4QTg",
       "ambienteIds": [
-        "t15"
-      ]
+        "a41-t12",
+        "a42-t12-alm"
+      ],
+      "nombre": "José María Flores Flores",
+      "userId": 1044
     },
     {
-      "id": "personal-31",
-      "nombre": "Walter Huber Miraval Olivas",
-      "userId": 1061,
-      "personalId": 31,
-      "documentId": "qbi8QK2MwZO4klTOaGtax2SN0ZmD",
+      "id": "personal-16",
+      "personalId": 16,
+      "documentId": "H8cpeZkMJWDu2Sfw21jWqknvhnnx",
       "ambienteIds": [
-        "t15"
-      ]
+        "a38-t09"
+      ],
+      "nombre": "Lila Giovanna Jesus Limaymanta",
+      "userId": 1045
     },
     {
-      "id": "personal-9",
-      "nombre": "Ana María Ramirez Diaz",
-      "userId": 1036,
-      "personalId": 9,
-      "documentId": "hDHK5yumf0Ca0dKOWn8xrgFFpYrX",
+      "id": "personal-17",
+      "personalId": 17,
+      "documentId": "jTxCmEjbpwbDL0Tmv5Il1UAYEPuL",
+      "nombre": "Liliana Rocio Millan Mercado",
+      "userId": 1046,
       "ambienteIds": [
-        "t16"
-      ]
-    },
-    {
-      "id": "personal-19",
-      "nombre": "Milton Aguilar Lizana",
-      "userId": 1047,
-      "personalId": 19,
-      "documentId": "SJ6UpoXzyHCfcbdP9L7ur0BIKyeY",
-      "ambienteIds": [
-        "t16"
-      ]
-    },
-    {
-      "id": "personal-13",
-      "nombre": "Enrique Rafael Palomino Horna",
-      "userId": 970,
-      "personalId": 13,
-      "documentId": "jiqXveE41LHux89eDraOFp9YCxOD",
-      "ambienteIds": [
-        "t17"
-      ]
-    },
-    {
-      "id": "personal-11",
-      "nombre": "Dora Gonzalo Bravo",
-      "userId": 1039,
-      "personalId": 11,
-      "documentId": "zc5ux0m4kH1t0wn58b4tjKWMjgLs",
-      "ambienteIds": [
-        "t18"
+        "a40-t11"
       ]
     },
     {
       "id": "personal-18",
-      "nombre": "María Blas Vega",
-      "userId": 1048,
       "personalId": 18,
       "documentId": "5HniNwPhFShleQ1invywB72CAB4t",
       "ambienteIds": [
-        "t18"
+        "a13-t15",
+        "a14-t15-alm"
+      ],
+      "nombre": "María Blas Vega",
+      "userId": 1048
+    },
+    {
+      "id": "personal-19",
+      "personalId": 19,
+      "documentId": "SJ6UpoXzyHCfcbdP9L7ur0BIKyeY",
+      "ambienteIds": [
+        "a43-t13"
+      ],
+      "nombre": "Milton Aguilar Lizana",
+      "userId": 1047
+    },
+    {
+      "id": "personal-22",
+      "personalId": 22,
+      "documentId": "stIYrQkjRbakgegUeEXWNf0IN0g4",
+      "nombre": "Nieves Orfelinda SOLGORRE CAYTUIRO",
+      "userId": 1053,
+      "ambienteIds": [
+        "a34-t07",
+        "a35-t07-alm"
+      ]
+    },
+    {
+      "id": "personal-23",
+      "personalId": 23,
+      "documentId": "yH2pYEwFc9kifY22soGmQLdIOelL",
+      "ambienteIds": [
+        "a32-t06",
+        "a33-t06"
+      ],
+      "nombre": "Margarita Edelmira Martinez Yanac",
+      "userId": 1051
+    },
+    {
+      "id": "personal-24",
+      "personalId": 24,
+      "documentId": "1NAoISe57EN4r48dQE2bfshW3MyH",
+      "ambienteIds": [
+        "a01-t01",
+        "a02-t01"
+      ],
+      "nombre": "Richard Ramos Ipanaque",
+      "userId": 1055
+    },
+    {
+      "id": "personal-25",
+      "personalId": 25,
+      "documentId": "z79yCTcQxRr4RForizLNfzmDudfL",
+      "ambienteIds": [
+        "a06-t03",
+        "a07-t03-alm"
+      ],
+      "nombre": "Marcelina Torres Gonzáles de Charca",
+      "userId": 1052
+    },
+    {
+      "id": "personal-26",
+      "personalId": 26,
+      "documentId": "YSVCGzDbQtoGoAWrUAaM4Op4Horw",
+      "ambienteIds": [
+        "a40-t11"
+      ],
+      "nombre": "Sonia Priscila Cordero Manrique",
+      "userId": 1056
+    },
+    {
+      "id": "personal-27",
+      "personalId": 27,
+      "documentId": "lGZnuuIov2pwUy81Mj2Y8XkmP9st",
+      "ambienteIds": [
+        "a41-t12",
+        "a42-t12-alm"
+      ],
+      "nombre": "Victor Hugo Zamalloa Barrera",
+      "userId": 1059
+    },
+    {
+      "id": "personal-28",
+      "personalId": 28,
+      "documentId": "bLScdqxphmk11P2M2kyuLaeJWNqs",
+      "ambienteIds": [
+        "a34-t07",
+        "a35-t07-alm"
+      ],
+      "nombre": "Sara Elvira OSTOS AGUILAR",
+      "userId": 1058
+    },
+    {
+      "id": "personal-29",
+      "personalId": 29,
+      "documentId": "5ycI8mEdPPqV6RBySokMRhFE3axG",
+      "ambienteIds": [
+        "a39-t10"
+      ],
+      "nombre": "Sandra Lourdes Meza Ramírez",
+      "userId": 1057
+    },
+    {
+      "id": "personal-30",
+      "personalId": 30,
+      "documentId": "VDpk9BfzBtp2yhnddeSN1cbzZA2j",
+      "nombre": "Walter Guevara Zelaya",
+      "userId": 1060,
+      "ambienteIds": [
+        "a05-t02"
+      ]
+    },
+    {
+      "id": "personal-31",
+      "personalId": 31,
+      "documentId": "qbi8QK2MwZO4klTOaGtax2SN0ZmD",
+      "ambienteIds": [
+        "a41-t12",
+        "a42-t12-alm"
+      ],
+      "nombre": "Walter Huber Miraval Olivas",
+      "userId": 1061
+    },
+    {
+      "id": "personal-32",
+      "personalId": 32,
+      "documentId": "9tzsLL0pXvzQggJGPqznlWcqjvsr",
+      "ambienteIds": [
+        "a06-t03",
+        "a07-t03-alm"
+      ],
+      "nombre": "Rosa Isabel Moscol Flores",
+      "userId": 1043
+    },
+    {
+      "id": "personal-33",
+      "personalId": 33,
+      "documentId": "tExSwNMl6Muv0wEmVyHQR2FWYtaw",
+      "ambienteIds": [
+        "a23-t04",
+        "a24-t04-pasi"
+      ],
+      "nombre": "Romelio Figueroa Ávila",
+      "userId": 1054
+    },
+    {
+      "id": "personal-34",
+      "personalId": 34,
+      "documentId": "7z0E1foyJygx1bloNnkKcwAsVzoS",
+      "ambienteIds": [
+        "a25-t05",
+        "a26-t05"
+      ],
+      "nombre": "Isaias John Grijalba Villanueva",
+      "userId": 1042
+    },
+    {
+      "id": "personal-37",
+      "personalId": 37,
+      "documentId": "cDmwcWXgBgJoK2ZLwXLph9PBwYtA",
+      "ambienteIds": [
+        "a03-cord",
+        "a04-cord-alm",
+        "a32-t06",
+        "a33-t06"
+      ],
+      "nombre": "Maria Luz Saavedra Madueño",
+      "userId": 1065
+    },
+    {
+      "id": "personal-5",
+      "personalId": 5,
+      "documentId": "y6KZOwiREW6rrJrNwd9Dq0i7dkkx",
+      "nombre": "Consuelo Maribel EVANS BERROCAL",
+      "userId": 1037,
+      "ambienteIds": [
+        "a38-t09"
+      ]
+    },
+    {
+      "id": "personal-9",
+      "personalId": 9,
+      "documentId": "hDHK5yumf0Ca0dKOWn8xrgFFpYrX",
+      "ambienteIds": [
+        "a43-t13"
+      ],
+      "nombre": "Ana María Ramirez Diaz",
+      "userId": 1036
+    },
+    {
+      "id": "personal-21",
+      "nombre": "Mary Gloria Lazo Quispe",
+      "personalId": 21,
+      "userId": 1050,
+      "documentId": "wncYOZiJKf1HmoXfYYilJGrr0x0M",
+      "ambienteIds": [
+        "a13-t15",
+        "a14-t15-alm"
+      ]
+    }
+  ],
+  "personalAsociado": [
+    {
+      "personalId": 24,
+      "nombre": "Richard Ramos Ipanaque",
+      "ambienteIds": [
+        "a01-t01",
+        "a02-t01"
+      ]
+    },
+    {
+      "personalId": 13,
+      "nombre": "Enrique Rafael Palomino Horna",
+      "ambienteIds": [
+        "a03-cord",
+        "a04-cord-alm",
+        "a44-t14"
+      ]
+    },
+    {
+      "personalId": 37,
+      "nombre": "Maria Luz Saavedra Madueño",
+      "ambienteIds": [
+        "a03-cord",
+        "a04-cord-alm",
+        "a32-t06",
+        "a33-t06"
+      ]
+    },
+    {
+      "personalId": 30,
+      "nombre": "Walter Guevara Zelaya",
+      "ambienteIds": [
+        "a05-t02"
+      ]
+    },
+    {
+      "personalId": 25,
+      "nombre": "Marcelina Torres Gonzáles de Charca",
+      "ambienteIds": [
+        "a06-t03",
+        "a07-t03-alm"
+      ]
+    },
+    {
+      "personalId": 32,
+      "nombre": "Rosa Isabel Moscol Flores",
+      "ambienteIds": [
+        "a06-t03",
+        "a07-t03-alm"
+      ]
+    },
+    {
+      "personalId": 39,
+      "nombre": "alejandro BAZAN ORTIZ",
+      "ambienteIds": [
+        "a08-kios",
+        "a09-alm-sshh",
+        "a10-alm-espa",
+        "a11-sshh-aban",
+        "a12-sshh-var",
+        "a15-alm-esca-sshh",
+        "a16-aud",
+        "a17-pat-trac",
+        "a18-sshh-doce",
+        "a19-sshh-damas",
+        "a27-pat",
+        "a28-pat-case",
+        "a29-pat-case-2",
+        "a30-pat-grut",
+        "a31-pat-pasi",
+        "a45-coe",
+        "a46-2pis-pasi"
+      ]
+    },
+    {
+      "personalId": 40,
+      "nombre": "gabriel david VIRHUEZ GOZALES",
+      "ambienteIds": [
+        "a08-kios",
+        "a09-alm-sshh",
+        "a10-alm-espa",
+        "a11-sshh-aban",
+        "a12-sshh-var",
+        "a15-alm-esca-sshh",
+        "a16-aud",
+        "a17-pat-trac",
+        "a18-sshh-doce",
+        "a19-sshh-damas",
+        "a27-pat",
+        "a28-pat-case",
+        "a29-pat-case-2",
+        "a30-pat-grut",
+        "a31-pat-pasi",
+        "a45-coe",
+        "a46-2pis-pasi"
+      ]
+    },
+    {
+      "personalId": 11,
+      "nombre": "Dora Gonzalo Bravo",
+      "ambienteIds": [
+        "a13-t15",
+        "a14-t15-alm"
+      ]
+    },
+    {
+      "personalId": 18,
+      "nombre": "María Blas Vega",
+      "ambienteIds": [
+        "a13-t15",
+        "a14-t15-alm"
+      ]
+    },
+    {
+      "personalId": 21,
+      "nombre": "Mary Gloria Lazo Quispe",
+      "ambienteIds": [
+        "a13-t15",
+        "a14-t15-alm"
+      ]
+    },
+    {
+      "personalId": 36,
+      "nombre": "Guiliana MALCA CANCINO",
+      "ambienteIds": [
+        "a20-secr"
+      ]
+    },
+    {
+      "personalId": 35,
+      "nombre": "Guissela Pilar GIRALDO MATA",
+      "ambienteIds": [
+        "a20-secr"
+      ]
+    },
+    {
+      "personalId": 38,
+      "nombre": "María Susana Llacsa Vicuña",
+      "ambienteIds": [
+        "a21-dir",
+        "a37-alm-sumi"
+      ]
+    },
+    {
+      "personalId": 33,
+      "nombre": "Romelio Figueroa Ávila",
+      "ambienteIds": [
+        "a23-t04",
+        "a24-t04-pasi"
+      ]
+    },
+    {
+      "personalId": 34,
+      "nombre": "Isaias John Grijalba Villanueva",
+      "ambienteIds": [
+        "a25-t05",
+        "a26-t05"
+      ]
+    },
+    {
+      "personalId": 12,
+      "nombre": "Doris Epifania Jimenez Palomino",
+      "ambienteIds": [
+        "a25-t05",
+        "a26-t05"
+      ]
+    },
+    {
+      "personalId": 23,
+      "nombre": "Margarita Edelmira Martinez Yanac",
+      "ambienteIds": [
+        "a32-t06",
+        "a33-t06"
+      ]
+    },
+    {
+      "personalId": 22,
+      "nombre": "Nieves Orfelinda SOLGORRE CAYTUIRO",
+      "ambienteIds": [
+        "a34-t07",
+        "a35-t07-alm"
+      ]
+    },
+    {
+      "personalId": 28,
+      "nombre": "Sara Elvira OSTOS AGUILAR",
+      "ambienteIds": [
+        "a34-t07",
+        "a35-t07-alm"
+      ]
+    },
+    {
+      "personalId": 10,
+      "nombre": "Celedonia Postillon Rodriguez",
+      "ambienteIds": [
+        "a36-t08"
+      ]
+    },
+    {
+      "personalId": 5,
+      "nombre": "Consuelo Maribel EVANS BERROCAL",
+      "ambienteIds": [
+        "a38-t09"
+      ]
+    },
+    {
+      "personalId": 16,
+      "nombre": "Lila Giovanna Jesus Limaymanta",
+      "ambienteIds": [
+        "a38-t09"
+      ]
+    },
+    {
+      "personalId": 14,
+      "nombre": "Fanny Celina Acuña Flores",
+      "ambienteIds": [
+        "a39-t10"
+      ]
+    },
+    {
+      "personalId": 29,
+      "nombre": "Sandra Lourdes Meza Ramírez",
+      "ambienteIds": [
+        "a39-t10"
+      ]
+    },
+    {
+      "personalId": 26,
+      "nombre": "Sonia Priscila Cordero Manrique",
+      "ambienteIds": [
+        "a40-t11"
+      ]
+    },
+    {
+      "personalId": 17,
+      "nombre": "Liliana Rocio Millan Mercado",
+      "ambienteIds": [
+        "a40-t11"
+      ]
+    },
+    {
+      "personalId": 27,
+      "nombre": "Victor Hugo Zamalloa Barrera",
+      "ambienteIds": [
+        "a41-t12",
+        "a42-t12-alm"
+      ]
+    },
+    {
+      "personalId": 15,
+      "nombre": "José María Flores Flores",
+      "ambienteIds": [
+        "a41-t12",
+        "a42-t12-alm"
+      ]
+    },
+    {
+      "personalId": 31,
+      "nombre": "Walter Huber Miraval Olivas",
+      "ambienteIds": [
+        "a41-t12",
+        "a42-t12-alm"
+      ]
+    },
+    {
+      "personalId": 9,
+      "nombre": "Ana María Ramirez Diaz",
+      "ambienteIds": [
+        "a43-t13"
+      ]
+    },
+    {
+      "personalId": 19,
+      "nombre": "Milton Aguilar Lizana",
+      "ambienteIds": [
+        "a43-t13"
       ]
     }
   ],
   "apiVerified": true,
-  "inventoriesVerified": 64
+  "inventoriesVerified": 73,
+  "persisted": true,
+  "persistedPath": "D:\\_Desarrollo\\cetprosmp-next\\data\\firestore_export"
 }

@@ -59,6 +59,7 @@ const CURRICULAR_SESSION_RESOURCES_KEY =
   "programacionCurricular.mostrarRecursosEnSesiones";
 const SHOW_REGISTRO_STUDENT_EDIT_BUTTON_KEY =
   "registroAuxiliar.mostrarBotonEditarEstudiantes";
+export const REGISTRO_AUXILIAR_HISTORICO_KEY = "registroAuxiliar.permitirSemestresAnterioresDocentes";
 
 const DEFAULT_SETTINGS = {
   programacionCurricular: {
@@ -68,6 +69,7 @@ const DEFAULT_SETTINGS = {
   },
   registroAuxiliar: {
     mostrarBotonEditarEstudiantes: true,
+    permitirSemestresAnterioresDocentes: true,
   },
   general: {
     poderOcultarProgramacionOpcionesOcupacionales: false,
@@ -143,6 +145,12 @@ const SETTING_DEFINITIONS: Record<string, SettingDefinition> = {
   [SHOW_REGISTRO_STUDENT_EDIT_BUTTON_KEY]: {
     section: "registroAuxiliar",
     label: "Mostrar botón editar en estudiantes",
+    valueType: "boolean",
+    defaultValue: true,
+  },
+  [REGISTRO_AUXILIAR_HISTORICO_KEY]: {
+    section: "registroAuxiliar",
+    label: "Activar que los docentes puedan ver sus registros de notas de semestres anteriores",
     valueType: "boolean",
     defaultValue: true,
   },
@@ -395,6 +403,9 @@ function buildSettingsResponse(items: DataConnectAppSetting[]) {
     if (item.settingKey === CURRICULAR_SESSION_RESOURCES_KEY) settings.programacionCurricular.mostrarRecursosEnSesiones = item.boolValue === true;
     if (item.settingKey === SHOW_REGISTRO_STUDENT_EDIT_BUTTON_KEY) {
       settings.registroAuxiliar.mostrarBotonEditarEstudiantes = item.boolValue !== false;
+    }
+    if (item.settingKey === REGISTRO_AUXILIAR_HISTORICO_KEY) {
+      settings.registroAuxiliar.permitirSemestresAnterioresDocentes = item.boolValue !== false;
     }
     if (item.settingKey === HIDE_OCCUPATIONAL_CURRICULUM_KEY) settings.general.poderOcultarProgramacionOpcionesOcupacionales = item.boolValue === true;
     if (item.settingKey === CERTIFICATES_WITHOUT_EFSRT_KEY) {
@@ -661,6 +672,7 @@ export const saveAppSettings = https.onCall(async (data, context) => {
   const usarOtroColorCompetenciasEmpleabilidad = programacionCurricular?.usarOtroColorCompetenciasEmpleabilidad !== false;
   const mostrarRecursosEnSesiones = programacionCurricular?.mostrarRecursosEnSesiones === true;
   const showStudentEditButton = data?.registroAuxiliar?.mostrarBotonEditarEstudiantes;
+  const guardarHistorialDocente = data?.registroAuxiliar?.permitirSemestresAnterioresDocentes;
   const general = data?.general as Record<string, unknown> | undefined;
   const formularioMatricula = data?.formularioMatricula as Record<string, unknown> | undefined;
   const visualizaciones = data?.visualizaciones as Record<string, unknown> | undefined;
@@ -800,6 +812,12 @@ export const saveAppSettings = https.onCall(async (data, context) => {
     const mostrarBotonEditarEstudiantes = typeof showStudentEditButton === "boolean"
       ? showStudentEditButton
       : (await getSettingByKey(SHOW_REGISTRO_STUDENT_EDIT_BUTTON_KEY))?.boolValue !== false;
+    if (typeof guardarHistorialDocente === "boolean") {
+      await upsertSetting(REGISTRO_AUXILIAR_HISTORICO_KEY, guardarHistorialDocente);
+    }
+    const permitirSemestresAnterioresDocentes = typeof guardarHistorialDocente === "boolean"
+      ? guardarHistorialDocente
+      : (await getSettingByKey(REGISTRO_AUXILIAR_HISTORICO_KEY))?.boolValue !== false;
 
     return {
       settings: {
@@ -810,6 +828,7 @@ export const saveAppSettings = https.onCall(async (data, context) => {
         },
         registroAuxiliar: {
           mostrarBotonEditarEstudiantes,
+          permitirSemestresAnterioresDocentes,
         },
         general: {
           poderOcultarProgramacionOpcionesOcupacionales,

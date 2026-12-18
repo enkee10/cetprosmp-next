@@ -9,8 +9,13 @@ initializeApp({ projectId: 'demo-cetpro-semestre-test' });
 const dc = getDataConnect({ serviceId: 'cetprosmp-2026-service', location: 'us-central1', connector: 'default' });
 const { loadCurrentDocenteModulos, listDocenteMenuModulos } = require('../functions/lib/modules/core/docenteSemester.js');
 const { listMatriculaDocenteGrupos, listMatriculas } = require('../functions/lib/modules/matriculas/handlers.js');
-const { listRegistroAuxiliarDocenteModulos, getRegistroAuxiliar } = require('../functions/lib/modules/registro-auxiliar/handlers.js');
-const { getAppSettings } = require('../functions/lib/modules/settings/handlers.js');
+const {
+  listRegistroAuxiliarDocenteModulos, listRegistroAuxiliarOpciones, getRegistroAuxiliar,
+  saveRegistroAuxiliar, updateRegistroAuxiliarGrupoModuloFechas,
+  createRegistroAuxiliarMatricula, retireRegistroAuxiliarMatricula,
+  updateRegistroAuxiliarEstudianteNombre, updateRegistroAuxiliarEstudianteDatos,
+} = require('../functions/lib/modules/registro-auxiliar/handlers.js');
+const { getAppSettings, saveAppSettings, REGISTRO_AUXILIAR_HISTORICO_KEY } = require('../functions/lib/modules/settings/handlers.js');
 const coreDc = require('../functions/lib/modules/core/dataConnectCore.js').dataConnect;
 const executedQueries = [];
 const execute = coreDc.executeGraphql.bind(coreDc);
@@ -28,16 +33,19 @@ async function insert(type, data) {
   await dc.executeGraphql('mutation SeedRole { rol_upsert(data:{id:4,titulo:"Docente",scala:100}) }');
   for (const entity of ['matriculas', 'registro-auxiliar', 'estructura-academica']) {
     await dc.executeGraphql(`mutation CleanPermission {rolePermission_deleteMany(where:{roleId:{eq:4},entity:{eq:"${entity}"}})}`);
-    await insert('RolePermission', { roleId: 4, entity, canView: true });
+    await insert('RolePermission', { roleId: 4, entity, canView: true, canEdit: true, canCreate: true, canDelete: true });
   }
   const uid = `teacher-a-${suffix}`;
   const userA = await insert('User', { documentId: uid, rolId: 4, username: 'Richard Ramos Ipanaque', apellidoPaterno: 'Ramos' });
   const userB = await insert('User', { documentId: `teacher-b-${suffix}`, rolId: 4 });
   const teacherA = await insert('Personal', { userId: userA });
   const teacherB = await insert('Personal', { userId: userB });
-  const previous = await insert('Semestre', { titulo: '2026-1' });
-  const current = await insert('Semestre', { titulo: '2026-2' });
-  await dc.executeGraphql('mutation CleanSemesterSettings { appSetting_deleteMany(where:{settingKey:{in:["general.semestreActualId","formularioMatricula.semestreId"]}}) }');
+  const previous = await insert('Semestre', { titulo: '2026-1', fin: '2026-01-01T00:00:00Z' });
+  const current = await insert('Semestre', { titulo: '2026-2', fin: '2099-01-01T00:00:00Z' });
+  const other = await insert('Semestre', { titulo: '2025-2', fin: '2025-12-31T00:00:00Z' });
+  await dc.executeGraphql('mutation CleanSemesterSettings($keys: [String!]!) { appSetting_deleteMany(where:{settingKey:{in:$keys}}) }', {
+    variables: { keys: ['general.semestreActualId', 'formularioMatricula.semestreId', REGISTRO_AUXILIAR_HISTORICO_KEY] },
+  });
   const settingId = await insert('AppSetting', { settingKey: 'general.semestreActualId', intValue: current });
   await insert('AppSetting', { settingKey: 'formularioMatricula.semestreId', intValue: previous });
   const moduleId = await insert('Modulo', { titulo: 'Carpintería' });
@@ -49,10 +57,13 @@ async function insert(type, data) {
   const currentA = await group(current, teacherA);
   const oldA = await group(previous, teacherA);
   const currentB = await group(current, teacherB);
-  await group(current, teacherA, true);
+  const archivedA = await group(current, teacherA, true);
+  await group(other, teacherB);
   const context = { auth: { uid, token: { role: '4', level: 100 } } };
+  const admin = { auth: { uid: 'test-admin', token: { role: '600', level: 600 } } };
   const appSettings = (await getAppSettings.run({}, context)).settings;
   assert.equal(appSettings.general.semestreActualId, current);
+  assert.equal(appSettings.registroAuxiliar.permitirSemestresAnterioresDocentes, true, 'Missing setting enables the historical registers');
   assert.equal(appSettings.general.semestres.find((s) => s.id === current).titulo, '2026-2', 'Semester names arrive with Settings in one request');
   let response = await loadCurrentDocenteModulos(uid);
   assert.deepEqual(response.modulos.map((m) => m.id), [currentA], 'Only this teacher and current semester, excluding archived groups');
@@ -66,7 +77,10 @@ async function insert(type, data) {
   response = await listMatriculaDocenteGrupos.run({ semestreTitulo: '2026-1' }, context);
   assert.deepEqual(response.grupoModulos.map((m) => m.id), [currentA], 'Explicit historical filters cannot expand teacher lists');
   response = await listRegistroAuxiliarDocenteModulos.run({ semestreTitulo: '2026-1' }, context);
-  assert.deepEqual(response.modulos.map((m) => m.id), [currentA]);
+  assert.deepEqual(response.modulos.map((m) => m.id), [oldA]);
+  const opciones = await listRegistroAuxiliarOpciones.run({}, context);
+  assert.deepEqual(opciones.semestres.map((s) => s.id), [current, previous]);
+  assert.deepEqual(opciones.grupos.flatMap((g) => g.grupoModulos.map((m) => m.id)).sort((a, b) => a - b), [currentA, oldA]);
   response = await listMatriculas.run({ semestreId: previous, grupoModuloIds: [oldA] }, context);
   assert.deepEqual(response.matriculas, []);
   response = await listMatriculas.run({ semestreId: current, grupoModuloIds: [currentA] }, context);
@@ -74,10 +88,53 @@ async function insert(type, data) {
   assert.ok(executedQueries.some((q) => q.includes('ListDocenteModulosForMatriculaList')), 'The direct list checks ownership in SQL');
   response = await listMatriculas.run({ semestreId: current, grupoModuloIds: [currentB] }, context);
   assert.deepEqual(response.matriculas, [], 'A different teacher cannot open another group by ID');
-  await assert.rejects(() => getRegistroAuxiliar.run({ grupoModuloId: oldA }, context), (e) => e.code === 'permission-denied');
+  const registroAnterior = await getRegistroAuxiliar.run({ grupoModuloId: oldA }, context);
+  assert.equal(registroAnterior.grupoModulo.id, oldA, 'A teacher can open their historical register directly');
   await assert.rejects(() => getRegistroAuxiliar.run({ grupoModuloId: currentB }, context), (e) => e.code === 'permission-denied');
+  await assert.rejects(() => getRegistroAuxiliar.run({ grupoModuloId: archivedA }, context), (e) => e.code === 'permission-denied');
   const registroActual = await getRegistroAuxiliar.run({ grupoModuloId: currentA }, context);
   assert.equal(registroActual.grupoModulo.id, currentA, 'The current module remains accessible');
+  const fechas = await updateRegistroAuxiliarGrupoModuloFechas.run({ grupoModuloId: currentA, fin: '2026-02-01' }, context);
+  assert.ok(fechas.fin.startsWith('2026-02-01'), 'The module end does not close the register while its semester is open');
+  await saveRegistroAuxiliar.run({ grupoModuloId: currentA, partial: true, notas: [] }, context);
+  await assert.rejects(() => saveRegistroAuxiliar.run({ grupoModuloId: currentB }, context), (e) => e.code === 'permission-denied');
+  const closed = (e) => e.code === 'failed-precondition' && /semestre finalizó/.test(e.message);
+  for (const [handler, input] of [
+    [saveRegistroAuxiliar, { partial: true, notas: [] }],
+    [saveRegistroAuxiliar, { notas: [] }],
+    [updateRegistroAuxiliarGrupoModuloFechas, { fin: '2099-01-01' }],
+    [createRegistroAuxiliarMatricula, { dni: '12345678' }],
+    [retireRegistroAuxiliarMatricula, { moduloEstudianteId: 1 }],
+    [updateRegistroAuxiliarEstudianteNombre, { moduloEstudianteId: 1, nombres: 'Prueba' }],
+    [updateRegistroAuxiliarEstudianteDatos, { moduloEstudianteId: 1 }],
+  ]) {
+    await assert.rejects(() => handler.run({ grupoModuloId: oldA, ...input }, context), closed);
+  }
+  await dc.executeGraphql('mutation Finish($id:Int!){semestre_update(id:$id,data:{fin:"2026-02-02T00:00:00Z"})}', { variables: { id: current } });
+  await assert.rejects(() => saveRegistroAuxiliar.run({ grupoModuloId: currentA }, context), closed,
+    'The latest and configured semester also becomes read-only');
+  assert.equal((await getRegistroAuxiliar.run({ grupoModuloId: currentA }, context)).grupoModulo.id, currentA);
+  const disabledSettings = {
+    ...appSettings,
+    registroAuxiliar: { ...appSettings.registroAuxiliar, permitirSemestresAnterioresDocentes: false },
+  };
+  await assert.rejects(() => saveAppSettings.run(disabledSettings, context), { code: 'permission-denied' });
+  assert.equal((await saveAppSettings.run(disabledSettings, admin)).settings.registroAuxiliar.permitirSemestresAnterioresDocentes, false);
+  assert.equal((await getAppSettings.run({}, context)).settings.registroAuxiliar.permitirSemestresAnterioresDocentes, false);
+  const restricted = await listRegistroAuxiliarOpciones.run({}, context);
+  assert.deepEqual(restricted.semestres.map((s) => s.id), [current]);
+  assert.deepEqual(restricted.grupos.flatMap((g) => g.grupoModulos.map((m) => m.id)), [currentA]);
+  assert.deepEqual((await listRegistroAuxiliarDocenteModulos.run({ semestreTitulo: '2026-1' }, context)).modulos, []);
+  await assert.rejects(() => getRegistroAuxiliar.run({ grupoModuloId: oldA }, context), { code: 'permission-denied' });
+  await assert.rejects(() => saveRegistroAuxiliar.run({ grupoModuloId: oldA }, context), { code: 'permission-denied' });
+  assert.equal((await getRegistroAuxiliar.run({ grupoModuloId: oldA }, admin)).grupoModulo.id, oldA);
+  assert.equal((await getRegistroAuxiliar.run({ grupoModuloId: currentA }, context)).grupoModulo.id, currentA);
+  await assert.rejects(() => saveRegistroAuxiliar.run({ grupoModuloId: currentA }, context), closed);
+  const legacySave = await saveAppSettings.run({ ...disabledSettings, registroAuxiliar: { mostrarBotonEditarEstudiantes: true } }, admin);
+  assert.equal(legacySave.settings.registroAuxiliar.permitirSemestresAnterioresDocentes, false, 'Older settings clients preserve the selected value');
+  await saveAppSettings.run(appSettings, admin);
+  assert.equal((await getRegistroAuxiliar.run({ grupoModuloId: oldA }, context)).grupoModulo.id, oldA);
+  await assert.rejects(() => saveRegistroAuxiliar.run({ grupoModuloId: oldA }, context), closed);
   await dc.executeGraphql('mutation Switch($id:Int!,$value:Int!){appSetting_update(id:$id,data:{intValue:$value})}', { variables: { id: settingId, value: previous } });
   response = await loadCurrentDocenteModulos(uid);
   assert.deepEqual(response.modulos.map((m) => m.id), [oldA], 'Changing Settings immediately changes the selected semester');
@@ -85,5 +142,5 @@ async function insert(type, data) {
   await assert.rejects(() => listDocenteMenuModulos.run({ notas: true }, context), (e) => e.code === 'permission-denied');
   response = await listDocenteMenuModulos.run({ matriculas: true }, context);
   assert.deepEqual(response.modulos.map((m) => m.id), [oldA], 'List-only permission still works');
-  console.log('Passed in isolated SQL Connect emulator: current semester, teacher ownership, archived groups, shared menu, historical links, setting changes, and permissions.');
+  console.log('Passed in isolated SQL Connect emulator: historical setting defaults, persistence, both states, direct access, semester closure, ownership and permissions.');
 })().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -3,6 +3,8 @@
 import { nombreConTransitabilidad } from '@/lib/transitabilidad';
 
 import { useAppSettings } from '@/hooks/useAppSettings';
+import { useAuth } from '@/context/AuthContext';
+import { isDocenteRole } from '@/lib/intranetPermissions';
 
 import { CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Box, FormControl, GlobalStyles, InputLabel, MenuItem, Select, TextField, Typography } from '@mui/material';
@@ -139,6 +141,7 @@ type EfsrtPppPromedioRow = {
 type RegistroAuxiliar = {
   grupo: {
     id: number;
+    semestreId?: number | null;
     nombreDisplay?: string | null;
     turnoNombre?: string | null;
     semestre?: { titulo?: string | null; inicio?: string | null; fin?: string | null } | null;
@@ -443,6 +446,10 @@ const chunkStudents = (students: Estudiante[], size: number) => {
 
 export default function RegistroAuxiliarPrintPage() {
   const { settings, loading: loadingSettings } = useAppSettings();
+  const { user } = useAuth();
+  const soloSemestreActual = isDocenteRole(user?.role) && Number(user?.level ?? 0) < 600
+    && settings.registroAuxiliar?.permitirSemestresAnterioresDocentes === false;
+  const semestreActualLimitado = soloSemestreActual ? settings.general.semestreActualId : null;
   const searchParams = useSearchParams();
   const initialGrupoModuloId = searchParams.get('grupoModuloId') || '';
   const auth = getAuth(app);
@@ -451,7 +458,9 @@ export default function RegistroAuxiliarPrintPage() {
   const [semestres, setSemestres] = useState<SemestreOption[]>([]);
   const [semestreId, setSemestreId] = useState(() => initialGrupoModuloId ? '' : String(settings.general.semestreActualId ?? ''));
   const [grupoModuloId, setGrupoModuloId] = useState(initialGrupoModuloId);
-  const [registro, setRegistro] = useState<RegistroAuxiliar | null>(null);
+  const [loadedRegistro, setRegistro] = useState<RegistroAuxiliar | null>(null);
+  const registro = !soloSemestreActual || (semestreActualLimitado !== null && loadedRegistro?.grupo?.semestreId === semestreActualLimitado)
+    ? loadedRegistro : null;
   const [datosGenerales, setDatosGenerales] = useState<DatosGenerales | null>(null);
   const [loadingOptions, setLoadingOptions] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -509,7 +518,7 @@ export default function RegistroAuxiliarPrintPage() {
     return () => {
       active = false;
     };
-  }, [auth, functions, loadingSettings]);
+  }, [auth, functions, loadingSettings, soloSemestreActual, semestreActualLimitado]);
 
   const grupoModuloOptions = useMemo<GrupoModuloOption[]>(
     () =>
@@ -540,16 +549,18 @@ export default function RegistroAuxiliarPrintPage() {
   );
 
   const semestreOptions = useMemo(
-    () => semestres.filter((semestre) => availableSemestreIds.has(semestre.id)),
-    [availableSemestreIds, semestres],
+    () => semestres.filter((semestre) => availableSemestreIds.has(semestre.id) &&
+      (!soloSemestreActual || semestre.id === semestreActualLimitado)),
+    [availableSemestreIds, semestres, soloSemestreActual, semestreActualLimitado],
   );
 
+  const selectedSemestreId = soloSemestreActual ? String(semestreOptions[0]?.id ?? '') : semestreId;
   const filteredGrupoModuloOptions = useMemo(
     () =>
-      semestreId
-        ? grupoModuloOptions.filter((option) => String(option.grupo.semestreId ?? '') === semestreId)
+      selectedSemestreId
+        ? grupoModuloOptions.filter((option) => String(option.grupo.semestreId ?? '') === selectedSemestreId)
         : [],
-    [grupoModuloOptions, semestreId],
+    [grupoModuloOptions, selectedSemestreId],
   );
 
   useEffect(() => {
@@ -564,10 +575,11 @@ export default function RegistroAuxiliarPrintPage() {
   }, [grupoModuloId, grupoModuloOptions, semestreId, settings.general.semestreActualId]);
 
   useEffect(() => {
-    if (!semestreId || !filteredGrupoModuloOptions.length) return;
+    if (!selectedSemestreId || !filteredGrupoModuloOptions.length) return;
     if (filteredGrupoModuloOptions.some((option) => String(option.id) === grupoModuloId)) return;
+    if (soloSemestreActual && initialGrupoModuloId && grupoModuloId === initialGrupoModuloId) return;
     setGrupoModuloId(String(filteredGrupoModuloOptions[0].id));
-  }, [filteredGrupoModuloOptions, grupoModuloId, semestreId]);
+  }, [filteredGrupoModuloOptions, grupoModuloId, selectedSemestreId, initialGrupoModuloId, soloSemestreActual]);
 
   useEffect(() => {
     let active = true;
@@ -581,6 +593,7 @@ export default function RegistroAuxiliarPrintPage() {
 
       setLoading(true);
       setError(null);
+      setRegistro(null);
       try {
         if (auth.currentUser) await auth.currentUser.getIdToken(true);
         const getRegistroAuxiliar = httpsCallable<{ grupoModuloId: number }, RegistroAuxiliar>(
@@ -603,7 +616,9 @@ export default function RegistroAuxiliarPrintPage() {
         setDatosGenerales(datosResult.data.datoGeneral || datosResult.data.datosGenerales || null);
       } catch (err) {
         console.error('Error loading printable registro auxiliar', err);
-        if (active) setError('No se pudo cargar el registro auxiliar imprimible.');
+        if (active) setError(err instanceof Error && 'code' in err && err.code === 'functions/permission-denied'
+          ? err.message
+          : 'No se pudo cargar el registro auxiliar imprimible.');
       } finally {
         if (active) setLoading(false);
       }
@@ -613,7 +628,7 @@ export default function RegistroAuxiliarPrintPage() {
     return () => {
       active = false;
     };
-  }, [auth, functions, grupoModuloId]);
+  }, [auth, functions, grupoModuloId, soloSemestreActual, semestreActualLimitado]);
 
   const notas = useMemo(() => buildNotasMap(registro), [registro]);
   const efsrtPppNotas = useMemo(() => buildEfsrtPppMap(registro), [registro]);
@@ -931,11 +946,11 @@ export default function RegistroAuxiliarPrintPage() {
 
   const toolbarFilters = (
     <>
-      <FormControl size="small" sx={{ width: { xs: '100%', md: 120 }, flexShrink: 0 }} disabled={loadingOptions || !semestreOptions.length}>
+      <FormControl size="small" sx={{ width: { xs: '100%', md: 120 }, flexShrink: 0 }} disabled={soloSemestreActual || loadingOptions || !semestreOptions.length}>
         <InputLabel>Semestre</InputLabel>
         <Select
           label="Semestre"
-          value={semestreId}
+          value={selectedSemestreId}
           MenuProps={selectMenuProps}
           onChange={(event) => setSemestreId(String(event.target.value))}
         >
@@ -946,11 +961,11 @@ export default function RegistroAuxiliarPrintPage() {
           ))}
         </Select>
       </FormControl>
-      <FormControl size="small" sx={{ width: { xs: '100%', md: 'auto' }, minWidth: { md: 220 }, flexShrink: 0 }} disabled={loadingOptions || !semestreId || !filteredGrupoModuloOptions.length}>
+      <FormControl size="small" sx={{ width: { xs: '100%', md: 'auto' }, minWidth: { md: 220 }, flexShrink: 0 }} disabled={loadingOptions || !selectedSemestreId || !filteredGrupoModuloOptions.length}>
         <InputLabel>Grupo-Modulo</InputLabel>
         <Select
           label="Grupo-Modulo"
-          value={grupoModuloId}
+          value={filteredGrupoModuloOptions.some((option) => String(option.id) === grupoModuloId) ? grupoModuloId : ''}
           MenuProps={selectMenuProps}
           onChange={(event) => setGrupoModuloId(String(event.target.value))}
         >

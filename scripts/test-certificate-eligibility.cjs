@@ -60,8 +60,9 @@ async function main() {
   // Exercise the actual list builder, including students without any EFSRT row.
   const file = 'functions/src/modules/reportes/handlers.ts';
   const source = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
-  const builder = source.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'buildCertificadoTituloRows');
-  const code = ts.transpileModule(builder.getText(source), { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
+  const listFunctions = new Set(['buildCertificadoTituloRows', 'filterApprovedDocumentStudents', 'formatDocumentOptions']);
+  const builders = source.statements.filter(node => ts.isFunctionDeclaration(node) && listFunctions.has(node.name?.text));
+  const code = ts.transpileModule(builders.map(node => node.getText(source)).join('\n'), { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
   let sinEfsrt = false;
   const group = { id: 3, grupo: { semestreId: 9, semestre: { titulo: '2026-1' } }, modulo: { id: 5 } };
   const student = (id, archived = false) => ({ id, matriculaId: id, grupoModuloId: 3, grupoModulo: group, matricula: { archivado: archived, user: { nombre: `Student ${id}` } } });
@@ -78,7 +79,7 @@ async function main() {
     getBooleanAppSetting: async () => sinEfsrt,
     CERTIFICATES_WITHOUT_EFSRT_KEY: api.CERTIFICATES_WITHOUT_EFSRT_KEY,
     dataConnect: { executeGraphql: async (_, options) => ({ data: { ...data, modulosEstudiantes: options.variables.sinEfsrt ? [student(11), student(12), student(13), student(14, true), student(15)] : [] } }) },
-    CERTIFICADOS_TITULOS_OPTIONS_QUERY: '', getConfiguredSemestreConsultaIds: async () => [9],
+    certificateOptionsQuery: () => '', getConfiguredSemestreConsultaIds: async () => [9],
     approvedCertificateCandidates: async rows => new Set(rows.filter(row => row.matriculaId !== 15).map(row => `${row.grupoModuloId}:${row.matriculaId}`)),
     usesOpcionOcupacionalRules: () => false, semestreCodigo: () => '261',
     getModuloDisplayName: () => 'Module', certificadoGrupoModuloLabel: () => 'Group',

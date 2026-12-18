@@ -236,6 +236,7 @@ export {
   descargarCertificadosTitulosSeleccionados,
   descargarRegistrosAcademicosSeleccionados,
   generateCertificadosTitulos,
+  deleteDiploma,
   deleteCertificado,
   deleteTitulo,
   generateReporteDocumento,

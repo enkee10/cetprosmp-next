@@ -4,23 +4,30 @@ import { dataConnect } from "./dataConnectCore.js";
 import { getDocenteNombreForGrupoModulo } from "./grupoModuloNombre.js";
 import { getRequesterRoleId, requireAuthenticated, requirePermissions } from "./permissions.js";
 
+export const CURRENT_SEMESTRE_SETTING_KEYS = ["general.semestreActualId", "formularioMatricula.semestreId"] as const;
+type CurrentSemesterSetting = { settingKey: string; intValue?: number | null };
+
 export const CURRENT_SEMESTRE_QUERY = `
   query CurrentSemestreSetting {
-    appSettings(where: { settingKey: { in: ["general.semestreActualId", "formularioMatricula.semestreId"] } }, limit: 2) {
+    appSettings(where: { settingKey: { in: ${JSON.stringify(CURRENT_SEMESTRE_SETTING_KEYS)} } }, limit: 2) {
       settingKey intValue
     }
   }
 `;
 
-export async function getConfiguredCurrentSemestreId(): Promise<number | null> {
-  const response = await dataConnect.executeGraphql<{
-    appSettings: Array<{ settingKey: string; intValue?: number | null }>;
-  }, Record<string, never>>(CURRENT_SEMESTRE_QUERY);
-  for (const key of ["general.semestreActualId", "formularioMatricula.semestreId"]) {
-    const id = Number(response.data.appSettings?.find((item) => item.settingKey === key)?.intValue);
+export function resolveConfiguredCurrentSemestreId(settings: CurrentSemesterSetting[]): number | null {
+  for (const key of CURRENT_SEMESTRE_SETTING_KEYS) {
+    const id = Number(settings.find((item) => item.settingKey === key)?.intValue);
     if (Number.isInteger(id) && id > 0) return id;
   }
   return null;
+}
+
+export async function getConfiguredCurrentSemestreId(): Promise<number | null> {
+  const response = await dataConnect.executeGraphql<{
+    appSettings: CurrentSemesterSetting[];
+  }, Record<string, never>>(CURRENT_SEMESTRE_QUERY);
+  return resolveConfiguredCurrentSemestreId(response.data.appSettings ?? []);
 }
 
 type DocentePersonal = {

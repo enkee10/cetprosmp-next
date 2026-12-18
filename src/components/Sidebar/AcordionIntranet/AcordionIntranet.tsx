@@ -148,6 +148,7 @@ export const menuSections: IntranetMenuSection[] = [
     items: [
       { id: 'documentos-reportes', title: 'Nominas y Actas', path: '/intranet/reportes/documentos', icon: <ArticleIcon /> },
       { id: 'certificados-titulos', title: 'Certificados y Titulos', path: '/intranet/reportes/certificados-titulos', icon: <SchoolIcon /> },
+      { id: 'diplomas', title: 'Diplomas', path: '/intranet/reportes/diplomas', icon: <SchoolIcon /> },
       { id: 'reportes-parte-diario', title: 'Parte diario', path: '/intranet/reportes/parte-diario', icon: <AssessmentIcon /> },
     ],
   },

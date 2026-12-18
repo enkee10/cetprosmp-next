@@ -62,15 +62,39 @@ const mocks = {
   '@/context/AuthContext': `const teacher=location.search.includes('docente');const user={uid:'teacher-fixture',level:teacher?100:600,role:teacher?4:'admin'};export const useAuth=()=>({user});`,
   '@/hooks/useIntranetPermissions': `export const useIntranetPermissions=()=>({can:()=>true});`,
   '@/hooks/useCurrentSemestreFilter': `import{useState}from'react';export const useCurrentSemestreFilter=()=>useState('1');`,
-  '@/hooks/useAppSettings': `import{defaultAppSettings}from'@/lib/appSettings';const settings={...defaultAppSettings,general:{...defaultAppSettings.general,semestres:[{id:1,titulo:'2026-2',fin:location.search.includes('finalizado')?'2000-01-01':'2026-12-23'}],semestreActualId:1}};export const useAppSettings=()=>({settings});`,
+  '@/hooks/useAppSettings': `import{defaultAppSettings}from'@/lib/appSettings';const settings={
+    ...defaultAppSettings,
+    general:{...defaultAppSettings.general,semestres:[{id:1,titulo:'2026-2',fin:location.search.includes('finalizado')?'2000-01-01':'2026-12-23'}],semestreActualId:1},
+    registroAuxiliar:{...defaultAppSettings.registroAuxiliar,permitirSemestresAnterioresDocentes:!location.search.includes('limitado')}
+  };export const useAppSettings=()=>({settings});`,
   '@/lib/matriculasListCache': `export const invalidateMatriculaLists=()=>{};`,
-  'next/navigation': `const params=new URLSearchParams(location.search.includes('convencional')?'':'grupoModuloId=50');export const useSearchParams=()=>params;`,
+  'next/navigation': `import {useSyncExternalStore} from 'react';
+    let params=new URLSearchParams(location.search.includes('convencional')?'':location.search.includes('historico')?'grupoModuloId=52':'grupoModuloId=50');
+    const listeners=new Set();
+    const subscribe=listener=>{listeners.add(listener);return()=>listeners.delete(listener);};
+    export const useSearchParams=()=>useSyncExternalStore(subscribe,()=>params);
+    export const useRouter=()=>({replace:url=>{
+      params=new URL(url,location.origin).searchParams;
+      for(const listener of listeners)listener();
+    }});`,
   'firebase/auth': `const auth={currentUser:{uid:'teacher-fixture',getIdToken:async()=>''}};export const getAuth=()=>auth;`,
   'firebase/functions': `const f={};export const getFunctions=()=>f;export const httpsCallable=(_,name)=>async input=>{
     window.calls.push({name,input});
     if(name==='getDatosGeneralesGlobales')return{data:{}};
-    if(name==='getRegistroAuxiliar')return{data:window.fixture};
-    if(name==='listRegistroAuxiliarOpciones')return{data:{grupos:[{id:40,semestreId:1,nombreDisplay:'Mi grupo',grupoModulos:[{id:50,grupoId:40,moduloId:10,nombre:'Primer modulo [Tarde] (Grupo A)',modulo:{titulo:'Nombre oficial del primer modulo'}},{id:51,grupoId:40,moduloId:11,nombre:'Segundo modulo',modulo:{titulo:'Segundo modulo'}}]}],semestres:[{id:1,titulo:'2026-2'}]}};
+    const current={id:1,titulo:'2026-2',fin:location.search.includes('finalizado')?'2000-01-01':'2026-12-23'};
+    const previous={id:2,titulo:'2026-1',fin:'2026-01-01'};
+    if(name==='getRegistroAuxiliar'){
+      const id=input.grupoModuloId;
+      if(id===52 && location.search.includes('limitado')) {
+        throw Object.assign(new Error('La consulta de notas está limitada al semestre actual.'), {code:'functions/permission-denied'});
+      }
+      const semestre=id===52?previous:current;
+      return{data:{...window.fixture,grupo:{...window.fixture.grupo,semestreId:semestre.id,semestre},grupoModulo:{...window.fixture.grupoModulo,id}}};
+    }
+    if(name==='listRegistroAuxiliarOpciones')return{data:{grupos:[
+      {id:40,semestreId:1,semestre:current,nombreDisplay:'Mi grupo',grupoModulos:[{id:50,grupoId:40,moduloId:10,nombre:'Primer modulo [Tarde] (Grupo A)',modulo:{titulo:'Nombre oficial del primer modulo'}},{id:51,grupoId:40,moduloId:11,nombre:'Segundo modulo',modulo:{titulo:'Segundo modulo'}}]},
+      {id:41,semestreId:2,semestre:previous,grupoModulos:[{id:52,grupoId:41,moduloId:12,nombre:'Módulo anterior'}]}
+    ],semestres:[current,previous]}};
     return new Promise((resolve,reject)=>window.requests.push({name,input,resolve:data=>resolve({data}),reject:()=>reject(Error('Sin conexión de prueba'))}));
   };`,
 };
@@ -495,7 +519,7 @@ const mocks = {
     await page.goto('http://127.0.0.1:3001/?docente'); await cell(201, 3).waitFor();
     assert.equal(await page.getByRole('heading', { level: 1, name: 'RAE', exact: true }).innerText(), 'RAE');
     const semester = page.getByRole('combobox', {name:'Semestre', exact:true});
-    assert.equal(await semester.isDisabled(), true);
+    assert.equal(await semester.isDisabled(), false);
     assert.equal(await semester.innerText(), '2026-2');
     for (const width of [390, 700, 1000]) {
       await page.setViewportSize({ width, height: 1100 });
@@ -512,8 +536,8 @@ const mocks = {
     // Teacher uses the conventional entry and chooses only supplied assigned modules.
     await page.goto('http://127.0.0.1:3001/?docente&convencional');
     await cell(201, 3).waitFor();
-    const moduleSelector = page.getByRole('combobox', { name: 'Modulo', exact: true });
-    assert.equal(await page.getByRole('combobox', {name:'Semestre', exact:true}).isDisabled(), true);
+    const moduleSelector = page.getByRole('combobox', { name: 'Módulo', exact: true });
+    assert.equal(await semester.isDisabled(), false);
     let previousModuleWidth = Infinity;
     for (const width of [1500, 1200, 1000, 900]) {
       await page.setViewportSize({width,height:1100});
@@ -536,9 +560,34 @@ const mocks = {
     assert.deepEqual(await page.getByRole('option').allTextContents(), ['Primer modulo [Tarde] (Grupo A)', 'Segundo modulo'], 'Module labels preserve the saved name without adding the official title');
     await page.getByRole('option').last().click();
     await page.waitForFunction(() => window.calls.some(call => call.name === 'getRegistroAuxiliar' && call.input.grupoModuloId === 51));
+    for (const query of ['?docente&convencional', '?docente']) {
+      await page.goto('http://127.0.0.1:3001/' + query);
+      await cell(201, 3).waitFor();
+      await semester.click();
+      await page.getByRole('option', { name: '2026-1', exact: true }).click();
+      await page.getByText('Semestre finalizado · Solo lectura', {exact:true}).waitFor();
+      await page.getByText('REGISTRO AUXILIAR DE EVALUACION 2026-1', {exact:true}).waitFor();
+      assert.equal(await moduleSelector.innerText(), 'Módulo anterior');
+      assert.equal(await cell(201, 3).getAttribute('readonly'), '');
+      assert.equal(await cell(201, 3).inputValue(), '14');
+      await semester.click();
+      await page.getByRole('option', { name: '2026-2', exact: true }).click();
+      await page.getByText('REGISTRO AUXILIAR DE EVALUACION 2026-2', {exact:true}).waitFor();
+      assert.equal(await cell(201, 3).getAttribute('readonly'), null);
+    }
+    await page.goto('http://127.0.0.1:3001/?docente&convencional&limitado');
+    await cell(201, 3).waitFor();
+    assert.equal(await semester.innerText(), '2026-2');
+    assert.equal(await semester.isDisabled(), true);
+    assert.equal(await cell(201, 3).inputValue(), '14');
+    for (const query of ['?docente&historico&limitado', '?docente&historico&limitado&print']) {
+      await page.goto('http://127.0.0.1:3001/' + query);
+      await page.getByText('La consulta de notas está limitada al semestre actual.', {exact:true}).waitFor();
+      assert.equal(await page.getByText('REGISTRO AUXILIAR DE EVALUACION 2026-1', {exact:true}).count(), 0);
+    }
     await page.goto('http://127.0.0.1:3001/?docente&finalizado');
     await cell(201, 3).waitFor();
-    await page.getByText('(Modulo Finalizado)', {exact:true}).waitFor();
+    await page.getByText('Semestre finalizado · Solo lectura', {exact:true}).waitFor();
     assert.equal(await cell(201, 3).getAttribute('readonly'), '');
     await cell(201, 3).click(); await cell(202, 4).click({ modifiers: ['Shift'] });
     await page.keyboard.press('Delete');
@@ -551,7 +600,7 @@ const mocks = {
     await page.goto('http://127.0.0.1:3001/?docente'); await cell(201, 3).waitFor();
     assert.equal(await cell(201, 3).getAttribute('readonly'), null);
     await page.clock.runFor(1100);
-    await page.getByText('(Modulo Finalizado)', {exact:true}).waitFor();
+    await page.getByText('Semestre finalizado · Solo lectura', {exact:true}).waitFor();
     assert.equal(await cell(201, 3).getAttribute('readonly'), '');
     await page.clock.setFixedTime(new Date());
     await page.goto('http://127.0.0.1:3001/'); await cell(201, 3).waitFor();

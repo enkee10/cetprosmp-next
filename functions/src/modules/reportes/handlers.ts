@@ -253,7 +253,7 @@ type RegistroAcademicoDocumento = {
   generadoEn?: string | null;
 };
 
-type CertificadoTituloTipo = "certificado" | "titulo";
+type CertificadoTituloTipo = "certificado" | "titulo" | "diploma";
 
 type CertificadoTituloDocumento = {
   id: number;
@@ -304,6 +304,18 @@ type CertificadoTituloRow = {
   codigoInstitucional: string | null;
 };
 
+type ReportStudentOption = Pick<ReporteEstudiante, "id" | "matriculaId" | "matricula"> & {
+  registros?: Array<{ grupoModuloId: number; codigoInstitucional: string }>;
+};
+
+type ReportStudentCandidate = {
+  promedioFinal?: number | null;
+  grupoModuloId: number;
+  moduloEstudianteId: number;
+  grupoModulo: ReporteGrupoModuloOption | null;
+  moduloEstudiante: ReportStudentOption | null;
+};
+
 type SharedStringWriter = (value: string) => number;
 
 type ReportPdfProvider = "office";
@@ -342,6 +354,8 @@ const TEMPLATES = {
 };
 
 const CERTIFICATE_WORD_TEMPLATE = join(__dirname, "../../../assets/reportes/certificados-plan-estudio.docx");
+const DIPLOMA_WORD_TEMPLATE = join(__dirname, "../../../assets/reportes/diploma-de-honor.docx");
+const DIPLOMA_DOCUMENT_CHANGED = "El diploma cambió. Actualiza la lista y vuelve a intentarlo.";
 const XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 const REPORTE_OPTIONS_QUERY = `
@@ -665,7 +679,7 @@ const UPDATE_REGISTRO_ACADEMICO_DOCUMENTO_MUTATION = `
   }
 `;
 
-const CERTIFICADOS_TITULOS_OPTIONS_QUERY = `
+const certificateOptionsQuery = () => `
   query CertificadosTitulosOptions($sinEfsrt: Boolean!) {
     semestres(limit: 200) {
       id
@@ -682,14 +696,18 @@ const CERTIFICADOS_TITULOS_OPTIONS_QUERY = `
       grupoModuloId
       moduloEstudianteId
       grupoModulo { ...CertificateOptionGroup }
-      moduloEstudiante { ...CertificateOptionStudent }
+      moduloEstudiante {
+        ...CertificateOptionStudent
+        registros: certificados_on_moduloEstudiante { grupoModuloId codigoInstitucional }
+      }
     }
     modulosEstudiantes(limit:20000) @include(if:$sinEfsrt) {
       ...CertificateOptionStudent
+      registros: certificados_on_moduloEstudiante { grupoModuloId codigoInstitucional }
       grupoModuloId
       grupoModulo { ...CertificateOptionGroup }
     }
-    certificadoTituloDocumentos(limit: 20000) {
+    certificadoTituloDocumentos(where: { tipoDocumento: { ne: "diploma" } }, limit: 20000) {
       id
       tipoDocumento
       semestreCodigo
@@ -702,8 +720,17 @@ const CERTIFICADOS_TITULOS_OPTIONS_QUERY = `
       generadoEn
     }
   }
+  ${REPORT_GROUP_FRAGMENT}
+  ${REPORT_STUDENT_FRAGMENT}
+`;
+
+const REPORT_GROUP_FRAGMENT = `
   fragment CertificateOptionGroup on GrupoModulo {
         id
+        grupoId
+        moduloId
+        inicio
+        fin
         transitabilidad
         numeroTransitabilidad
         nombre
@@ -738,13 +765,12 @@ const CERTIFICADOS_TITULOS_OPTIONS_QUERY = `
           }
         }
   }
+`;
+
+const REPORT_STUDENT_FRAGMENT = `
   fragment CertificateOptionStudent on ModuloEstudiante {
         id
         matriculaId
-        registros: certificados_on_moduloEstudiante {
-          grupoModuloId
-          codigoInstitucional
-        }
         matricula {
           id
           archivado
@@ -787,8 +813,8 @@ const GET_CERTIFICADO_TITULO_DOCUMENTO_QUERY = `
 `;
 
 const LIST_CERTIFICADO_TITULO_DOCUMENTOS_QUERY = `
-  query ListCertificadoTituloDocumentosManual {
-    certificadoTituloDocumentos(limit: 20000) {
+  query ListCertificadoTituloDocumentosManual($tipoDocumento: String!) {
+    certificadoTituloDocumentos(where: { tipoDocumento: { eq: $tipoDocumento } }, limit: 20000) {
       id
       tipoDocumento
       semestreCodigo
@@ -2811,7 +2837,8 @@ function fillReporte(updates: SpreadsheetUpdate[], sheetName: string, tipoDocume
 }
 
 function certificadoTituloTipo(input?: unknown): CertificadoTituloTipo {
-  return String(input || "certificado").toLowerCase() === "titulo" ? "titulo" : "certificado";
+  const tipo = String(input || "certificado").toLowerCase();
+  return tipo === "titulo" || tipo === "diploma" ? tipo : "certificado";
 }
 
 function certificadoItemKey(item: { grupoModuloId: number; moduloEstudianteId: number }) {
@@ -2915,52 +2942,17 @@ async function buildCertificadoTituloRows() {
   const sinEfsrt = await getBooleanAppSetting(CERTIFICATES_WITHOUT_EFSRT_KEY, false);
   const [response, semestreConsultaIds] = await Promise.all([
     dataConnect.executeGraphql<{
-    semestres: ReporteSemestre[];
-    efsrtPppEstudiantes: Array<{
-      promedioFinal?: number | null;
-      grupoModuloId: number;
-      moduloEstudianteId: number;
-      grupoModulo: ReporteGrupoModuloOption | null;
-      moduloEstudiante: {
-        id: number;
-        matriculaId: number;
-        registros?: Array<{ grupoModuloId: number; codigoInstitucional: string }>;
-        matricula?: {
-          id: number;
-          archivado?: boolean | null;
-          codigoInscripcion?: string | null;
-          user?: {
-            id: number;
-            username?: string | null;
-            nombre?: string | null;
-            apellidos?: string | null;
-            apellidoPaterno?: string | null;
-            apellidoMaterno?: string | null;
-            dni?: string | null;
-          } | null;
-        } | null;
-      } | null;
-    }>;
-    certificadoTituloDocumentos: CertificadoTituloDocumento[];
-    modulosEstudiantes?: Array<{
-      id: number; matriculaId: number; grupoModuloId?: number | null;
-      grupoModulo: ReporteGrupoModuloOption | null;
-      registros?: Array<{ grupoModuloId: number; codigoInstitucional: string }>;
-      matricula?: ReporteEstudiante["matricula"];
-    }>;
-  }, { sinEfsrt: boolean }>(CERTIFICADOS_TITULOS_OPTIONS_QUERY, { variables: { sinEfsrt } }),
+      semestres: ReporteSemestre[];
+      efsrtPppEstudiantes: ReportStudentCandidate[];
+      certificadoTituloDocumentos: CertificadoTituloDocumento[];
+      modulosEstudiantes?: Array<ReportStudentOption & {
+        grupoModuloId?: number | null;
+        grupoModulo: ReporteGrupoModuloOption | null;
+      }>;
+    }, { sinEfsrt: boolean }>(certificateOptionsQuery(), { variables: { sinEfsrt } }),
     getConfiguredSemestreConsultaIds(),
   ]);
   const allowedSemestreIds = semestreConsultaIds.length > 0 ? new Set(semestreConsultaIds) : null;
-
-  const rows: CertificadoTituloRow[] = [];
-  const grupoModuloById = new Map<number, {
-    id: number;
-    nombre: string;
-    semestreId: number | null;
-    semestreTitulo: string | null;
-    moduloNombre: string;
-  }>();
 
   const candidates = [...(response.data.efsrtPppEstudiantes ?? [])];
   const existingPairs = new Set(candidates.map(item => `${item.grupoModuloId}:${item.moduloEstudianteId}`));
@@ -2975,17 +2967,43 @@ async function buildCertificadoTituloRows() {
     if (allowedSemestreIds && !allowedSemestreIds.has(Number(item.grupoModulo.grupo?.semestreId))) return false;
     return sinEfsrt || (typeof item.promedioFinal === "number" && Number.isFinite(item.promedioFinal) && item.promedioFinal >= 13);
   });
-  const approved = await approvedCertificateCandidates(eligibleCandidates.map(item => ({
-    grupoModuloId: item.grupoModuloId, moduloId: item.grupoModulo!.modulo!.id,
-    semestreId: item.grupoModulo!.grupo?.semestreId ?? 0, matriculaId: item.moduloEstudiante!.matriculaId,
-    occupational: usesOpcionOcupacionalRules(item.grupoModulo!.modulo?.plan?.carrera?.tipoCarrera?.nombre),
+  return formatDocumentOptions(
+    await filterApprovedDocumentStudents(eligibleCandidates),
+    (response.data.semestres ?? []).filter(semestre => !allowedSemestreIds || allowedSemestreIds.has(semestre.id)),
+    response.data.certificadoTituloDocumentos ?? [],
+  );
+}
+
+type EligibleDocumentStudent = ReportStudentCandidate & {
+  grupoModulo: ReporteGrupoModuloOption;
+  moduloEstudiante: ReportStudentOption;
+};
+
+async function filterApprovedDocumentStudents(candidates: ReportStudentCandidate[]) {
+  const complete = candidates.filter((item): item is EligibleDocumentStudent =>
+    Boolean(item.grupoModulo?.modulo && item.grupoModulo.grupo?.semestreId && item.moduloEstudiante),
+  );
+  const approved = await approvedCertificateCandidates(complete.map(item => ({
+    grupoModuloId: item.grupoModuloId, moduloId: item.grupoModulo.modulo!.id,
+    semestreId: item.grupoModulo.grupo!.semestreId!, matriculaId: item.moduloEstudiante.matriculaId,
+    occupational: usesOpcionOcupacionalRules(item.grupoModulo.modulo?.plan?.carrera?.tipoCarrera?.nombre),
   })));
-  for (const item of eligibleCandidates) {
-    if (!item.grupoModulo || !item.moduloEstudiante || !approved.has(`${item.grupoModuloId}:${item.moduloEstudiante.matriculaId}`)) continue;
+  return complete.filter(item => approved.has(`${item.grupoModuloId}:${item.moduloEstudiante.matriculaId}`));
+}
+
+function formatDocumentOptions(candidates: EligibleDocumentStudent[], semestres: ReporteSemestre[], documentos: CertificadoTituloDocumento[]) {
+  const rows: CertificadoTituloRow[] = [];
+  const grupoModuloById = new Map<number, {
+    id: number;
+    nombre: string;
+    semestreId: number | null;
+    semestreTitulo: string | null;
+    moduloNombre: string;
+  }>();
+  for (const item of candidates) {
     const promedioFinal = item.promedioFinal ?? null;
     const grupoModulo = item.grupoModulo;
     const semestreId = grupoModulo.grupo?.semestreId ?? null;
-    if (allowedSemestreIds && !allowedSemestreIds.has(Number(semestreId))) continue;
     const semestreTitulo = grupoModulo.grupo?.semestre?.titulo ?? null;
     const codigo = semestreCodigo(semestreTitulo);
     const user = item.moduloEstudiante.matricula?.user ?? null;
@@ -3024,16 +3042,212 @@ async function buildCertificadoTituloRows() {
   );
 
   return {
-    semestres: (response.data.semestres ?? []).filter((semestre) =>
-      !allowedSemestreIds || allowedSemestreIds.has(semestre.id),
-    ),
+    semestres,
     grupoModulos: Array.from(grupoModuloById.values()).sort((a, b) =>
       cleanText(a.semestreTitulo).localeCompare(cleanText(b.semestreTitulo), "es", { numeric: true })
       || cleanText(a.nombre).localeCompare(cleanText(b.nombre), "es", { numeric: true }),
     ),
     estudiantes: rows,
-    documentos: response.data.certificadoTituloDocumentos ?? [],
+    documentos,
   };
+}
+
+async function readDiplomaStudents(studentIds?: number[]) {
+  const [{ data: { tiposCarrera, semestres } }, allowedSemestreIds] = await Promise.all([
+    dataConnect.executeGraphqlRead<{
+      tiposCarrera: Array<{ id: number; nombre: string | null }>;
+      semestres: ReporteSemestre[];
+    }, Record<string, never>>(`
+      query DiplomaPeriodsAndCourseTypes {
+        tiposCarrera: tipoCarreras(limit: 200) { id nombre }
+        semestres(limit: 200) { id titulo inicio fin fechaCertificado }
+      }
+    `),
+    getConfiguredSemestreConsultaIds(),
+  ]);
+  const allowed = new Set(allowedSemestreIds);
+  const periods = semestres.filter(semestre => !allowed.size || allowed.has(semestre.id));
+  const courseTypeIds = tiposCarrera.filter(tipo => usesOpcionOcupacionalRules(tipo.nombre)).map(tipo => tipo.id);
+  if (!courseTypeIds.length || !periods.length) return { candidates: [], periods };
+
+  const { data: { grupoModulos } } = await dataConnect.executeGraphqlRead<{
+    grupoModulos: ReporteGrupoModuloOption[];
+  }, { tipos: number[]; semestres: number[] }>(`
+    query DiplomaGroups($tipos: [Int!]!, $semestres: [Int!]!) {
+      grupoModulos(where: {
+        grupo: { semestreId: { in: $semestres } },
+        modulo: { plan: { carrera: { tipoCarreraId: { in: $tipos } } } }
+      }, limit: 20000) { ...CertificateOptionGroup }
+    }
+    ${REPORT_GROUP_FRAGMENT}
+  `, { variables: { tipos: courseTypeIds, semestres: periods.map(period => period.id) } });
+  if (!grupoModulos.length) return { candidates: [], periods };
+
+  const byId = new Map(grupoModulos.map(grupo => [grupo.id, grupo]));
+  const legacyGroups = new Map<string, ReporteGrupoModuloOption | null>();
+  for (const grupo of grupoModulos) {
+    const key = `${grupo.grupoId}:${grupo.moduloId}`;
+    legacyGroups.set(key, legacyGroups.has(key) ? null : grupo);
+  }
+  const students: Array<ReportStudentOption & Pick<ReporteEstudiante, "grupoModuloId" | "grupoId" | "moduloId">> = [];
+  const pageSize = 5000;
+  const groupFilter = `{ _or: [
+    { grupoModuloId: { in: $grupos } },
+    { grupoModuloId: { isNull: true }, grupoId: { in: $gruposLegacy }, moduloId: { in: $modulos } }
+  ] }`;
+  const studentFilter = studentIds ? `{ _and: [{ id: { in: $estudiantes } }, ${groupFilter}] }` : groupFilter;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data } = await dataConnect.executeGraphqlRead<{
+      modulosEstudiantes: typeof students;
+    }, { grupos: number[]; gruposLegacy: number[]; modulos: number[]; offset: number; estudiantes?: number[] }>(`
+      query DiplomaEnrollments($grupos: [Int!]!, $gruposLegacy: [Int!]!, $modulos: [Int!]!, $offset: Int!${studentIds ? ", $estudiantes: [Int!]!" : ""}) {
+        modulosEstudiantes(where: ${studentFilter}, orderBy: [{ id: ASC }], limit: ${pageSize}, offset: $offset) {
+          ...CertificateOptionStudent
+          grupoModuloId grupoId moduloId
+        }
+      }
+      ${REPORT_STUDENT_FRAGMENT}
+    `, {
+      variables: {
+        grupos: [...byId.keys()],
+        gruposLegacy: [...new Set(grupoModulos.map(grupo => grupo.grupoId))],
+        modulos: [...new Set(grupoModulos.map(grupo => grupo.moduloId))],
+        offset,
+        ...(studentIds ? { estudiantes: studentIds } : {}),
+      },
+    });
+    students.push(...data.modulosEstudiantes);
+    if (data.modulosEstudiantes.length < pageSize) break;
+  }
+  const eligible = students.flatMap(student => {
+    const grupoModulo = student.grupoModuloId
+      ? byId.get(student.grupoModuloId)
+      : legacyGroups.get(`${student.grupoId}:${student.moduloId}`);
+    if (!grupoModulo || !student.matricula?.user || student.matricula.archivado) return [];
+    return [{ grupoModulo, grupoModuloId: grupoModulo.id, moduloEstudiante: student, moduloEstudianteId: student.id }];
+  });
+  return { candidates: await filterApprovedDocumentStudents(eligible), periods };
+}
+
+async function listDiplomaOptions() {
+  const [{ candidates, periods }, documentos] = await Promise.all([
+    readDiplomaStudents(),
+    listCertificadoTituloDocumentos("diploma"),
+  ]);
+  return formatDocumentOptions(candidates, periods, documentos);
+}
+
+async function listCertificadoTituloDocumentos(tipoDocumento: CertificadoTituloTipo) {
+  const { data } = await dataConnect.executeGraphqlRead<
+    { certificadoTituloDocumentos: CertificadoTituloDocumento[] },
+    { tipoDocumento: CertificadoTituloTipo }
+  >(LIST_CERTIFICADO_TITULO_DOCUMENTOS_QUERY, { variables: { tipoDocumento } });
+  return data.certificadoTituloDocumentos ?? [];
+}
+
+const DIPLOMA_DOCUMENT_VERSION = "id: { eq: $id }, generadoEn: { eq: $gen }, pdfPath: { eq: $pdf }, excelPath: { eq: $word }";
+const DIPLOMA_VERSION_DEFINITIONS = "$id: Int!, $gen: Timestamp, $pdf: String, $word: String";
+const DIPLOMA_FILE_DEFINITIONS = "$semestreCodigo: String!, $generadoEn: Timestamp!, $excelPath: String!, $excelUrl: String!, $pdfPath: String!, $pdfUrl: String!";
+const DIPLOMA_FILE_FIELDS = "semestreCodigo: $semestreCodigo, generadoEn: $generadoEn, excelPath: $excelPath, excelUrl: $excelUrl, pdfPath: $pdfPath, pdfUrl: $pdfUrl";
+const diplomaDocumentVersion = (document: CertificadoTituloDocumento) => ({
+  id: document.id,
+  gen: document.generadoEn ?? null,
+  pdf: document.pdfPath ?? null,
+  word: document.excelPath ?? null,
+});
+
+async function generateDiplomas(items: ReturnType<typeof parseCertificadoTituloItems>, pdfProvider: ReportPdfProvider) {
+  const [{ candidates, periods }, template] = await Promise.all([
+    readDiplomaStudents([...new Set(items.map(item => item.moduloEstudianteId))]),
+    readFile(DIPLOMA_WORD_TEMPLATE),
+  ]);
+  const byKey = new Map(candidates.map(item => [certificadoItemKey(item), item]));
+  const byPeriod = new Map(periods.map(period => [period.id, period]));
+  const generatedAt = new Date();
+  const selected = items.map(item => {
+    const candidate = byKey.get(certificadoItemKey(item));
+    if (!candidate) {
+      throw new https.HttpsError("failed-precondition", "El estudiante debe pertenecer a un módulo ocupacional y haber aprobado todas sus unidades didácticas.");
+    }
+    const { grupoModulo, moduloEstudiante } = candidate;
+    const estudiante = getUserDisplayName(moduloEstudiante.matricula?.user);
+    const docente = getPersonalName(grupoModulo.grupo?.personal);
+    if (!estudiante || !docente) {
+      throw new https.HttpsError("failed-precondition", `Completa el nombre del estudiante y del docente asignado en ${certificadoGrupoModuloLabel(grupoModulo)}.`);
+    }
+    return { ...item, grupoModulo, estudiante, docente };
+  });
+  const documentos: CertificadoTituloDocumento[] = [];
+
+  for (const item of selected) {
+    const { grupoModulo, grupoModuloId, moduloEstudianteId, estudiante, docente } = item;
+    const period = byPeriod.get(grupoModulo.grupo!.semestreId!);
+    const current = await findCertificadoTituloDocumento(grupoModuloId, moduloEstudianteId, "diploma");
+    const inicio = formatCertificateModuleDate(grupoModulo.inicio || period?.inicio, false);
+    const fin = formatCertificateModuleDate(grupoModulo.fin || period?.fin, true);
+    const fechaEmision = toDateOnlyInputValue(period?.fechaCertificado ?? period?.fin);
+    const modulo = getModuloDocumentName(grupoModulo, true);
+    const carrera = upperText(getCarreraName(grupoModulo));
+    const word = await fillWordTemplate(template, {
+      "[estudiante]": upperText(estudiante),
+      "[modulo]": modulo,
+      "[carrera]": carrera !== modulo ? carrera || " " : " ",
+      "[periodo]": inicio && fin ? `Desarrollado del ${inicio} al ${fin}.` : " ",
+      "[fecha]": formatDateLong(fechaEmision || generatedAt),
+      "[docente]": docente,
+    });
+    const pdf = await convertOfficeToPdf(word, "diploma-de-honor", "docx", pdfProvider);
+    if ((await PDFDocument.load(pdf)).getPageCount() !== 1) {
+      throw new https.HttpsError("failed-precondition", "El diploma supera una página. Revisa la longitud de los nombres del estudiante y del módulo.");
+    }
+    const base = `${certificadoTituloStorageBase("diploma", grupoModuloId, moduloEstudianteId)}-${randomUUID()}`;
+    const paths = [`${base}.docx`, `${base}.pdf`];
+    const name = cleanText(`diploma ${certificadoGrupoModuloLabel(grupoModulo)} - ${estudiante}`.replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g, " ")).replace(/[. ]+$/, "");
+    try {
+      const editable = await uploadBuffer(paths[0], word, WORD_CONTENT_TYPE, `${name}.docx`, "attachment");
+      const view = await uploadBuffer(paths[1], pdf, "application/pdf", `${name}.pdf`);
+      const files = {
+        semestreCodigo: semestreCodigo(period?.titulo), generadoEn: generatedAt.toISOString(),
+        excelPath: editable.path, excelUrl: editable.url, pdfPath: view.path, pdfUrl: view.url,
+      };
+      const document = { tipoDocumento: "diploma", grupoModuloId, moduloEstudianteId, ...files };
+      if (current) {
+        await dataConnect.executeGraphql(`
+          mutation ReplaceDiploma(${DIPLOMA_VERSION_DEFINITIONS}, ${DIPLOMA_FILE_DEFINITIONS}) {
+            certificadoTituloDocumento_updateMany(where: { ${DIPLOMA_DOCUMENT_VERSION} }, data: { ${DIPLOMA_FILE_FIELDS} })
+              @check(expr: "this == 1", message: "${DIPLOMA_DOCUMENT_CHANGED}")
+          }
+        `, { variables: { ...diplomaDocumentVersion(current), ...files } });
+        documentos.push({ ...document, id: current.id });
+      } else {
+        const { data } = await dataConnect.executeGraphql<{
+          certificadoTituloDocumento_insert: unknown;
+        }, typeof files & { grupoModuloId: number; moduloEstudianteId: number }>(`
+          mutation InsertDiploma($grupoModuloId: Int!, $moduloEstudianteId: Int!, ${DIPLOMA_FILE_DEFINITIONS}) {
+            certificadoTituloDocumento_insert(data: {
+              tipoDocumento: "diploma", grupoModuloId: $grupoModuloId, moduloEstudianteId: $moduloEstudianteId, ${DIPLOMA_FILE_FIELDS}
+            })
+          }
+        `, { variables: { grupoModuloId, moduloEstudianteId, ...files } });
+        const id = getIdFromKeyOutput(data.certificadoTituloDocumento_insert);
+        if (id === null) throw new Error("No se pudo leer el identificador del diploma guardado.");
+        documentos.push({ ...document, id });
+      }
+    } catch (error) {
+      const saved = await findCertificadoTituloDocumento(grupoModuloId, moduloEstudianteId, "diploma").catch(() => undefined);
+      if (saved?.pdfPath === paths[1] && saved.excelPath === paths[0]) {
+        documentos.push(saved);
+      } else {
+        if (saved !== undefined) await deleteCertificateFiles(paths);
+        if (String(error).includes(DIPLOMA_DOCUMENT_CHANGED) || (saved && saved.pdfPath !== current?.pdfPath)) {
+          throw new https.HttpsError("aborted", DIPLOMA_DOCUMENT_CHANGED);
+        }
+        throw error;
+      }
+    }
+    if (current) await deleteCertificateFiles([current.pdfPath, current.excelPath]);
+  }
+  return documentos;
 }
 
 async function generateCertificadoPlanEstudios(templateBuffer: Buffer, input: {
@@ -4041,28 +4255,35 @@ export const listReporteDocumentosOptions = https.onCall(async (_data, context) 
   }
 });
 
-export const listCertificadosTitulosOptions = runWith({ timeoutSeconds: 180, memory: "512MB" }).https.onCall(async (_data, context) => {
-  await requirePermission(context, "certificados-titulos", "view");
+export const listCertificadosTitulosOptions = runWith({ timeoutSeconds: 180, memory: "512MB" }).https.onCall(async (data: CertificadoTituloInput | undefined, context) => {
+  const diploma = certificadoTituloTipo(data?.tipoDocumento) === "diploma";
+  await requirePermission(context, diploma ? "diplomas" : "certificados-titulos", "view");
 
   try {
+    if (diploma) return await listDiplomaOptions();
     return await buildCertificadoTituloRows();
   } catch (error) {
     if (error instanceof https.HttpsError) throw error;
     console.error("Error in listCertificadosTitulosOptions:", error);
+    if (diploma) throw new https.HttpsError("internal", "No se pudieron cargar los diplomas.");
     throw new https.HttpsError("internal", "No se pudieron cargar los certificados y titulos.");
   }
 });
 
 export const generateCertificadosTitulos = runWith({ timeoutSeconds: 180, memory: "1GB" }).https.onCall(async (data: CertificadoTituloInput, context) => {
-  await requirePermission(context, "certificados-titulos", "create");
-
   const tipoDocumento = certificadoTituloTipo(data?.tipoDocumento);
+  await requirePermission(context, tipoDocumento === "diploma" ? "diplomas" : "certificados-titulos", "create");
+
   const items = parseCertificadoTituloItems(data?.items);
   const pdfProvider = reportesPdfProvider(data?.pdfProvider);
   if (items.length === 0) {
     throw new https.HttpsError("invalid-argument", "Selecciona al menos un estudiante.");
   }
   try {
+    if (tipoDocumento === "diploma") {
+      const documentos = await generateDiplomas(items, pdfProvider);
+      return { tipoDocumento, total: documentos.length, documentos };
+    }
     if (tipoDocumento === "titulo") {
       const generatedAt = new Date();
       const { year } = getDateOnlyParts(dayInAppTimeZone(generatedAt))!;
@@ -4127,6 +4348,33 @@ export const deleteCertificado = runWith({ timeoutSeconds: 180 }).https.onCall(a
   }
 });
 
+export const deleteDiploma = runWith({ timeoutSeconds: 180 }).https.onCall(async (data, context) => {
+  await requirePermission(context, "diplomas", "delete");
+  const { grupoModuloId, moduloEstudianteId, documentoId } = data ?? {};
+  if (![grupoModuloId, moduloEstudianteId, documentoId].every(id => Number.isInteger(id) && id >= 1 && id <= 2_147_483_647)) {
+    throw new https.HttpsError("invalid-argument", "Selecciona un diploma generado.");
+  }
+  try {
+    const document = await findCertificadoTituloDocumento(grupoModuloId, moduloEstudianteId, "diploma");
+    if (!document) throw new https.HttpsError("not-found", "El diploma ya no está generado.");
+    if (document.id !== documentoId || (document.generadoEn ?? null) !== (data?.generadoEn ?? null)) {
+      throw new https.HttpsError("aborted", DIPLOMA_DOCUMENT_CHANGED);
+    }
+    await dataConnect.executeGraphql(`
+      mutation DeleteDiploma(${DIPLOMA_VERSION_DEFINITIONS}) {
+        certificadoTituloDocumento_deleteMany(where: { ${DIPLOMA_DOCUMENT_VERSION} })
+          @check(expr: "this == 1", message: "${DIPLOMA_DOCUMENT_CHANGED}")
+      }
+    `, { variables: diplomaDocumentVersion(document) });
+    return { filesRemoved: await deleteCertificateFiles([document.pdfPath, document.excelPath]) };
+  } catch (error) {
+    if (error instanceof https.HttpsError) throw error;
+    if (String(error).includes(DIPLOMA_DOCUMENT_CHANGED)) throw new https.HttpsError("aborted", DIPLOMA_DOCUMENT_CHANGED);
+    console.error("Error in deleteDiploma:", error);
+    throw new https.HttpsError("internal", "No se pudo eliminar el diploma.");
+  }
+});
+
 export const deleteTitulo = runWith({ timeoutSeconds: 180 }).https.onCall(async (data, context) => {
   await requirePermission(context, "certificados-titulos", "delete");
   const { grupoModuloId, moduloEstudianteId, documentoId } = data ?? {};
@@ -4152,9 +4400,8 @@ export const deleteTitulo = runWith({ timeoutSeconds: 180 }).https.onCall(async 
 });
 
 export const descargarCertificadosTitulosSeleccionados = runWith({ timeoutSeconds: 180, memory: "1GB" }).https.onCall(async (data: DownloadCertificadosTitulosInput, context) => {
-  await requirePermission(context, "certificados-titulos", "view");
-
   const tipoDocumento = certificadoTituloTipo(data?.tipoDocumento);
+  await requirePermission(context, tipoDocumento === "diploma" ? "diplomas" : "certificados-titulos", "view");
   const requestedFormat = String(data?.formato || "pdf").toLowerCase();
   const formato = requestedFormat === "word" || requestedFormat === "excel" ? requestedFormat : "pdf";
   const items = parseCertificadoTituloItems(data?.items);
@@ -4163,14 +4410,9 @@ export const descargarCertificadosTitulosSeleccionados = runWith({ timeoutSecond
   }
 
   try {
-    const documentsResponse = await dataConnect.executeGraphql<
-      { certificadoTituloDocumentos: CertificadoTituloDocumento[] },
-      Record<string, never>
-    >(LIST_CERTIFICADO_TITULO_DOCUMENTOS_QUERY);
+    const documentos = await listCertificadoTituloDocumentos(tipoDocumento);
     const documentoByKey = new Map(
-      (documentsResponse.data.certificadoTituloDocumentos ?? [])
-        .filter((documento) => documento.tipoDocumento === tipoDocumento)
-        .map((documento) => [certificadoItemKey(documento), documento]),
+      documentos.map((documento) => [certificadoItemKey(documento), documento]),
     );
     const orderedDocuments = items.map((item) => documentoByKey.get(certificadoItemKey(item)) ?? null);
     const missingIndex = orderedDocuments.findIndex((documento) =>

@@ -8,6 +8,7 @@ export type AppSettings = {
   };
   registroAuxiliar: {
     mostrarBotonEditarEstudiantes: boolean;
+    permitirSemestresAnterioresDocentes: boolean;
   };
   general: {
     poderOcultarProgramacionOpcionesOcupacionales: boolean;
@@ -47,6 +48,7 @@ export const defaultAppSettings: AppSettings = {
   },
   registroAuxiliar: {
     mostrarBotonEditarEstudiantes: true,
+    permitirSemestresAnterioresDocentes: true,
   },
   general: {
     poderOcultarProgramacionOpcionesOcupacionales: false,
@@ -86,6 +88,7 @@ export const normalizeSettings = (value: Partial<AppSettings> | undefined | null
   },
   registroAuxiliar: {
     mostrarBotonEditarEstudiantes: value?.registroAuxiliar?.mostrarBotonEditarEstudiantes !== false,
+    permitirSemestresAnterioresDocentes: value?.registroAuxiliar?.permitirSemestresAnterioresDocentes !== false,
   },
   general: {
     poderOcultarProgramacionOpcionesOcupacionales: value?.general?.poderOcultarProgramacionOpcionesOcupacionales === true,

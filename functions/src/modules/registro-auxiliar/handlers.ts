@@ -8,7 +8,9 @@ import {
 } from "../../shared/identityDocument.js";
 import { curricularUnitIdsInOrder as buildUnidadIds, type CurricularUnitRelation } from "../academico/curricularUnitOrder.js";
 import { applyPeriodSelection } from "../planes/periodSelection.js";
-import { getConfiguredCurrentSemestreId, loadCurrentDocenteModulos } from "../core/docenteSemester.js";
+import {
+  CURRENT_SEMESTRE_SETTING_KEYS, loadCurrentDocenteModulos, resolveConfiguredCurrentSemestreId,
+} from "../core/docenteSemester.js";
 import { dataConnect } from "../core/dataConnectCore.js";
 import {
   asNullableTimestamp,
@@ -38,7 +40,7 @@ import { getNextCodigoInscripcionForCurrentYear } from "../core/matriculaCodigoI
 import { getDatosGeneralesGlobales as fetchDatosGeneralesGlobales } from "../datos-generales/service.js";
 import { getRequesterRoleId, isSuperUserContext, PermissionAction, requirePermission } from "../core/permissions.js";
 import {
-  getConfiguredSemestreConsultaIds,
+  getConfiguredSemestreConsultaIds, REGISTRO_AUXILIAR_HISTORICO_KEY,
 } from "../settings/handlers.js";
 import { readCurriculumGraph } from "../planes/curriculumGraph.js";
 import { buildCurriculumDescendantCodes } from "../planes/curriculumCodes.js";
@@ -421,22 +423,7 @@ const REGISTRO_AUXILIAR_DETAIL_QUERY = `
   }
 `;
 
-const REGISTRO_AUXILIAR_DOCENTE_MODULOS_QUERY = `
-  query RegistroAuxiliarDocenteModulos($uid: String!) {
-    users(where: { documentId: { eq: $uid } }, limit: 1) {
-      id
-    }
-    personals(where: { user: { documentId: { eq: $uid } } }, limit: 100) {
-      id
-      userId
-    }
-    semestres(limit: 500) {
-      id
-      titulo
-      inicio
-      fin
-    }
-    grupoModulos(limit: 3000) {
+const REGISTRO_AUXILIAR_MODULO_FIELDS = `
       id
       transitabilidad
       numeroTransitabilidad
@@ -470,29 +457,48 @@ const REGISTRO_AUXILIAR_DOCENTE_MODULOS_QUERY = `
         titulo
         tituloComercial
       }
-    }
+  `;
+
+const REGISTRO_AUXILIAR_MODULOS_QUERY = `
+  query RegistroAuxiliarModulos {
+    semestres(limit: 500) { id titulo inicio fin }
+    grupoModulos(limit: 3000) { ${REGISTRO_AUXILIAR_MODULO_FIELDS} }
+  }
+`;
+
+type RegistroAuxiliarDocenteSetting = { settingKey: string; boolValue?: boolean | null; intValue?: number | null };
+const REGISTRO_AUXILIAR_DOCENTE_SETTING_KEYS = [REGISTRO_AUXILIAR_HISTORICO_KEY, ...CURRENT_SEMESTRE_SETTING_KEYS];
+const REGISTRO_AUXILIAR_DOCENTE_SETTINGS_FIELDS = `
+  appSettings(where: { settingKey: { in: ${JSON.stringify(REGISTRO_AUXILIAR_DOCENTE_SETTING_KEYS)} } }, limit: 3) {
+    settingKey boolValue intValue
+  }
+`;
+
+const REGISTRO_AUXILIAR_DOCENTE_MODULOS_QUERY = `
+  query RegistroAuxiliarDocenteModulos($uid: String!) {
+    ${REGISTRO_AUXILIAR_DOCENTE_SETTINGS_FIELDS}
+    grupoModulos(
+      where: { grupo: {
+        archivado: { ne: true },
+        personal: { user: { documentId: { eq: $uid } } }
+      } },
+      limit: 3000,
+      orderBy: { id: ASC }
+    ) { ${REGISTRO_AUXILIAR_MODULO_FIELDS} }
   }
 `;
 
 const REGISTRO_AUXILIAR_ACCESS_QUERY = `
   query RegistroAuxiliarAccess($uid: String!, $grupoModuloId: Int!) {
-    users(where: { documentId: { eq: $uid } }, limit: 1) {
-      id
-    }
-    personals(where: { user: { documentId: { eq: $uid } } }, limit: 100) {
-      id
-      userId
-    }
-    grupoModulo(id: $grupoModuloId) {
-      id
-      transitabilidad
-      numeroTransitabilidad
-      grupo {
-        id
-        personalId
-        semestre { fin }
-        semestreId
-      }
+    ${REGISTRO_AUXILIAR_DOCENTE_SETTINGS_FIELDS}
+    grupoModulos(
+      where: { id: { eq: $grupoModuloId }, grupo: {
+        archivado: { ne: true },
+        personal: { user: { documentId: { eq: $uid } } }
+      } },
+      limit: 1
+    ) {
+      grupo { semestre { id fin } }
     }
   }
 `;
@@ -779,18 +785,6 @@ function isDocenteRegistroRequester(context: https.CallableContext) {
   return !isSuperUserContext(context) && isDocenteRole(getRequesterRoleId(context));
 }
 
-function getPersonalIdsForUserId(
-  userId: number | null | undefined,
-  personals: Array<{ id: number; userId?: number | null }>,
-) {
-  if (!userId) return new Set<number>();
-  return new Set(
-    personals
-      .filter((personal) => personal.userId === userId)
-      .map((personal) => personal.id),
-  );
-}
-
 function getRegistroAuxiliarModuloSemestreId(item: RegistroAuxiliarDocenteModulo) {
   const semestreId = item.grupo?.semestre?.id ?? item.grupo?.semestreId;
   return Number.isFinite(Number(semestreId)) ? Number(semestreId) : null;
@@ -860,26 +854,21 @@ function buildRegistroAuxiliarGrupos(modulos: RegistroAuxiliarDocenteModulo[]) {
     );
 }
 
-function filterRegistroAuxiliarModulosForRequester(params: {
-  context: https.CallableContext;
-  userId?: number | null;
-  personals: Array<{ id: number; userId?: number | null }>;
-  modulos: RegistroAuxiliarDocenteModulo[];
-  semestreTitulo?: string | null;
-}) {
-  const semestreTitulo = String(params.semestreTitulo ?? "").trim();
-  const bySemestre = semestreTitulo
-    ? params.modulos.filter((item) => matchesSemestreTitulo(item.grupo?.semestre?.titulo, semestreTitulo))
-    : params.modulos;
+function puedeConsultarHistorialDocente(settings: RegistroAuxiliarDocenteSetting[]) {
+  return settings.find((item) => item.settingKey === REGISTRO_AUXILIAR_HISTORICO_KEY)?.boolValue !== false;
+}
 
-  if (!isDocenteRegistroRequester(params.context)) {
-    return bySemestre;
-  }
+async function loadRegistroAuxiliarDocenteModulos(uid: string) {
+  const response = await dataConnect.executeGraphql<
+    { grupoModulos: RegistroAuxiliarDocenteModulo[]; appSettings: RegistroAuxiliarDocenteSetting[] },
+    { uid: string }
+  >(REGISTRO_AUXILIAR_DOCENTE_MODULOS_QUERY, { variables: { uid } });
+  const modulos = response.data.grupoModulos ?? [];
+  const settings = response.data.appSettings ?? [];
+  if (puedeConsultarHistorialDocente(settings)) return modulos;
 
-  const personalIds = getPersonalIdsForUserId(params.userId, params.personals);
-  return bySemestre.filter((item) =>
-    Boolean(item.grupo?.personalId && personalIds.has(item.grupo.personalId)),
-  );
+  const semestreActualId = resolveConfiguredCurrentSemestreId(settings);
+  return semestreActualId ? modulos.filter((item) => item.grupo?.semestreId === semestreActualId) : [];
 }
 
 async function ensureRegistroAuxiliarAccess(
@@ -893,27 +882,24 @@ async function ensureRegistroAuxiliarAccess(
   const uid = context.auth?.uid;
   if (!uid) throw new https.HttpsError("unauthenticated", "Debes iniciar sesion.");
 
-  const [response, currentSemestreId] = await Promise.all([dataConnect.executeGraphql<{
-    users: Array<{ id: number }>;
-    personals: Array<{ id: number; userId?: number | null }>;
-    grupoModulo: {
-      id: number;
-      grupo?: { id?: number | null; personalId?: number | null; semestreId?: number | null; semestre?: { fin?: string | null } | null } | null;
-    } | null;
+  const response = await dataConnect.executeGraphql<{
+    grupoModulos: Array<{ grupo?: { semestre?: RegistroAuxiliarSemestreOption | null } | null }>;
+    appSettings: RegistroAuxiliarDocenteSetting[];
   }, { uid: string; grupoModuloId: number }>(
     REGISTRO_AUXILIAR_ACCESS_QUERY,
     { variables: { uid, grupoModuloId } },
-  ), getConfiguredCurrentSemestreId()]);
+  );
 
-  const userId = response.data.users?.[0]?.id;
-  const personalIds = getPersonalIdsForUserId(userId, response.data.personals ?? []);
-  const personalId = response.data.grupoModulo?.grupo?.personalId;
-  if (!personalId || !personalIds.has(personalId) || !currentSemestreId
-    || response.data.grupoModulo?.grupo?.semestreId !== currentSemestreId) {
+  const semestre = response.data.grupoModulos?.[0]?.grupo?.semestre;
+  if (!semestre) {
     throw new https.HttpsError("permission-denied", "No tienes permiso para abrir este modulo.");
   }
-  if (action !== "view" && isCalendarPeriodFinished(response.data.grupoModulo?.grupo?.semestre?.fin)) {
-    throw new https.HttpsError("failed-precondition", "Modulo Finalizado. Las notas solo se pueden consultar.");
+  const settings = response.data.appSettings ?? [];
+  if (!puedeConsultarHistorialDocente(settings) && semestre.id !== resolveConfiguredCurrentSemestreId(settings)) {
+    throw new https.HttpsError("permission-denied", "La consulta de notas está limitada al semestre actual.");
+  }
+  if (action !== "view" && isCalendarPeriodFinished(semestre.fin)) {
+    throw new https.HttpsError("failed-precondition", "El semestre finalizó. El registro auxiliar es de solo lectura.");
   }
 }
 
@@ -1295,26 +1281,25 @@ function mergeModuloEstudiantesForGrupoModulo(
 export const listRegistroAuxiliarDocenteModulos = https.onCall(async (data, context) => {
   await requirePermission(context, "registro-auxiliar", "view");
 
-  if (isDocenteRegistroRequester(context)) {
-    return loadCurrentDocenteModulos(context.auth!.uid);
-  }
-
   const requestedSemestreTitulo = String(data?.semestreTitulo ?? "").trim();
-  const uid = context.auth?.uid;
-  if (!uid) {
-    throw new https.HttpsError("unauthenticated", "Debes iniciar sesion.");
+  if (isDocenteRegistroRequester(context)) {
+    if (!requestedSemestreTitulo) return loadCurrentDocenteModulos(context.auth!.uid);
+    const modulos = await loadRegistroAuxiliarDocenteModulos(context.auth!.uid);
+    return {
+      modulos: sortRegistroAuxiliarModulos(modulos.filter((item) =>
+        matchesSemestreTitulo(item.grupo?.semestre?.titulo, requestedSemestreTitulo),
+      )),
+      semestreTitulo: requestedSemestreTitulo,
+    };
   }
 
   try {
     const [response, semestreConsultaIds] = await Promise.all([
       dataConnect.executeGraphql<{
-      users: Array<{ id: number }>;
-      personals: Array<{ id: number; userId?: number | null }>;
       semestres: RegistroAuxiliarSemestreOption[];
       grupoModulos: RegistroAuxiliarDocenteModulo[];
-    }, { uid: string }>(
-      REGISTRO_AUXILIAR_DOCENTE_MODULOS_QUERY,
-      { variables: { uid } },
+    }, Record<string, never>>(
+      REGISTRO_AUXILIAR_MODULOS_QUERY,
     ),
       getConfiguredSemestreConsultaIds(),
     ]);
@@ -1328,13 +1313,9 @@ export const listRegistroAuxiliarDocenteModulos = https.onCall(async (data, cont
     });
 
     const semestreTitulo = resolveSemestreTituloVigente(semestres, requestedSemestreTitulo);
-    const modulos = sortRegistroAuxiliarModulos(filterRegistroAuxiliarModulosForRequester({
-      context,
-      userId: response.data.users?.[0]?.id,
-      personals: response.data.personals ?? [],
-      modulos: grupoModulos,
-      semestreTitulo: requestedSemestreTitulo ? semestreTitulo : null,
-    }));
+    const modulos = sortRegistroAuxiliarModulos(requestedSemestreTitulo
+      ? grupoModulos.filter((item) => matchesSemestreTitulo(item.grupo?.semestre?.titulo, semestreTitulo))
+      : grupoModulos);
 
     return { modulos, semestreTitulo };
   } catch (error) {
@@ -1348,30 +1329,30 @@ export const listRegistroAuxiliarOpciones = https.onCall(async (_data, context) 
   await requirePermission(context, "registro-auxiliar", "view");
 
   if (isDocenteRegistroRequester(context)) {
-    const [{ modulos, semestre }, datoGeneral] = await Promise.all([
-      loadCurrentDocenteModulos(context.auth!.uid), fetchDatosGeneralesGlobales(),
+    const [modulos, datoGeneral] = await Promise.all([
+      loadRegistroAuxiliarDocenteModulos(context.auth!.uid), fetchDatosGeneralesGlobales(),
     ]);
+    const semestres = new Map<number, RegistroAuxiliarSemestreOption>();
+    for (const { grupo } of modulos) {
+      const semestre = grupo?.semestre;
+      if (semestre?.id) semestres.set(semestre.id, { ...semestre, id: semestre.id });
+    }
     return {
-      grupos: buildRegistroAuxiliarGrupos(modulos), semestres: semestre ? [semestre] : [],
+      grupos: buildRegistroAuxiliarGrupos(modulos),
+      semestres: Array.from(semestres.values()).sort((a, b) =>
+        String(b.titulo ?? "").localeCompare(String(a.titulo ?? ""), "es", { numeric: true }) || b.id - a.id,
+      ),
       datoGeneral, datosGenerales: datoGeneral,
     };
-  }
-
-  const uid = context.auth?.uid;
-  if (!uid) {
-    throw new https.HttpsError("unauthenticated", "Debes iniciar sesion.");
   }
 
   try {
     const [optionsResponse, datoGeneral, semestreConsultaIds] = await Promise.all([
       dataConnect.executeGraphql<{
-        users: Array<{ id: number }>;
-        personals: Array<{ id: number; userId?: number | null }>;
         semestres: RegistroAuxiliarSemestreOption[];
         grupoModulos: RegistroAuxiliarDocenteModulo[];
-      }, { uid: string }>(
-        REGISTRO_AUXILIAR_DOCENTE_MODULOS_QUERY,
-        { variables: { uid } },
+      }, Record<string, never>>(
+        REGISTRO_AUXILIAR_MODULOS_QUERY,
       ),
       fetchDatosGeneralesGlobales(),
       getConfiguredSemestreConsultaIds(),
@@ -1382,13 +1363,7 @@ export const listRegistroAuxiliarOpciones = https.onCall(async (_data, context) 
       return !allowedSemestreIds || allowedSemestreIds.has(Number(semestreId));
     });
 
-    const modulos = filterRegistroAuxiliarModulosForRequester({
-      context,
-      userId: optionsResponse.data.users?.[0]?.id,
-      personals: optionsResponse.data.personals ?? [],
-      modulos: allowedGrupoModulos,
-    });
-    const grupos = buildRegistroAuxiliarGrupos(modulos);
+    const grupos = buildRegistroAuxiliarGrupos(allowedGrupoModulos);
     const semestreIds = new Set(
       grupos
         .map((grupo) => grupo.semestreId)

@@ -6,7 +6,7 @@ Al guardar Settings se publica la respuesta del servidor directamente en el alma
 
 `useCurrentSemestreFilter` y `useCurrentSemestresFilter` seleccionan el semestre configurado como valor inicial. Se aplican en grupos, listas académicas, Registro Auxiliar, agenda y reportes. Matrícula puede comenzar a consultar con el ID sin esperar los catálogos de filtros, y completar el nombre del semestre no vuelve a solicitar las matrículas.
 
-Los docentes consultan únicamente el semestre configurado, incluso si intentan abrir un enlace histórico. Los administradores conservan sus filtros históricos. Se retiró de Settings el interruptor para incluir el semestre anterior en vistas docentes.
+Las listas docentes y los accesos del menú usan el semestre configurado. En Configuración → Registro Auxiliar, la opción de consulta de semestres anteriores está habilitada de forma predeterminada. Al desactivarla, el selector y los enlaces directos del Registro Auxiliar permiten consultar únicamente los registros asignados del semestre actual. La edición se cierra al terminar el día de fin del semestre en hora de Lima. Los administradores conservan sus filtros históricos.
 
 El menú usa `listDocenteMenuModulos` en una sola llamada para Lista, Notas y Programación Curricular. La consulta filtra por UID del docente, semestre actual y grupos no archivados en Data Connect. La caché del navegador distingue usuario, permisos y semestre, y comparte las solicitudes simultáneas del menú de escritorio y móvil. `loadDocenteModulos` comparte los grupos originales y las solicitudes pendientes con la página de matrículas: abrir una lista desde el menú no repite la consulta de grupos.
 

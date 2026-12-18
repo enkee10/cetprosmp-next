@@ -34,7 +34,7 @@ import Modal1 from '@/components/Modal1';
 import type { RegistroStudentValues } from '@/components/intranet/matriculas/RegistroMatriculaForm';
 import { getDniError, getIdentityDocumentError, IDENTITY_STUDENT_FIELDS } from '@/lib/identityDocument';
 import SearchIcon from '@mui/icons-material/Search';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { getAuth } from 'firebase/auth';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import AutoDismissAlert from '@/components/intranet/AutoDismissAlert';
@@ -62,7 +62,7 @@ type GrupoOption = {
   nombreDisplay: string | null;
   semestreId?: number | null;
   turnoNombre?: string | null;
-  semestre?: { titulo?: string | null } | null;
+  semestre?: { titulo?: string | null; fin?: string | null } | null;
   personal?: {
     displayName?: string | null;
     user?: {
@@ -176,6 +176,7 @@ type EfsrtPppPromedioRow = {
 type RegistroAuxiliar = {
   grupo: {
     id: number;
+    semestreId?: number | null;
     nombreDisplay?: string | null;
     turnoNombre?: string | null;
     semestre?: { titulo?: string | null; inicio?: string | null; fin?: string | null } | null;
@@ -469,6 +470,7 @@ const getGrupoModuloLabel = (grupoModulo: GrupoModuloOption) => {
 };
 
 export default function RegistroAuxiliarPage() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const { user } = useAuth();
   const { can } = useIntranetPermissions();
@@ -478,7 +480,7 @@ export default function RegistroAuxiliarPage() {
   const [datosGenerales, setDatosGenerales] = useState<DatosGenerales | null>(null);
   const [semestreId, setSemestreId] = useCurrentSemestreFilter();
   const [selectedGrupoModuloId, setGrupoModuloId] = useState('');
-  const [registro, setRegistro] = useState<RegistroAuxiliar | null>(null);
+  const [loadedRegistro, setRegistro] = useState<RegistroAuxiliar | null>(null);
   const [notas, setNotas] = useState<Record<string, string>>({});
   const [efsrtPppNotas, setEfsrtPppNotas] = useState<Record<string, string>>({});
   const [focusedCell, setFocusedCell] = useState<CellPosition | null>(null);
@@ -531,16 +533,10 @@ export default function RegistroAuxiliarPage() {
   const directGrupoModuloId = searchParams.get('grupoModuloId') || '';
   const isDirectRegistro = Boolean(directGrupoModuloId);
   const isDocente = isDocenteRole(user?.role) && Number(user?.level ?? 0) < 600;
+  const soloSemestreActual = isDocente && settings.registroAuxiliar?.permitirSemestresAnterioresDocentes === false;
+  const semestreActualLimitado = soloSemestreActual ? settings.general.semestreActualId : null;
+  const showFilters = !isDirectRegistro || isDocente;
   const registroTitle = PAGE_TITLE;
-  const currentSemestre = settings.general.semestres.find(item => item.id === settings.general.semestreActualId);
-  const semestreFinished = useCalendarPeriodFinished(currentSemestre?.fin ?? registro?.grupo?.semestre?.fin);
-  const docenteReadOnly = isDocente && semestreFinished;
-  const canEditRegistro = can('registro-auxiliar', 'edit') && !docenteReadOnly;
-  const canEditStudentUser = canEditRegistro && can('users', 'edit');
-  const showStudentEditButton = canEditStudentUser && settings.registroAuxiliar?.mostrarBotonEditarEstudiantes !== false;
-  const canEditModuloFechas = canEditRegistro;
-  const canCreateRegistroMatriculas = can('registro-auxiliar', 'create') && !docenteReadOnly;
-  const canDeleteRegistroMatriculas = can('registro-auxiliar', 'delete') && !docenteReadOnly;
 
   useLayoutEffect(() => {
     const container = registroFrameRef.current;
@@ -592,12 +588,7 @@ export default function RegistroAuxiliarPage() {
   }, []);
 
   useEffect(() => {
-    if (!directGrupoModuloId) return;
-    setGrupoModuloId(directGrupoModuloId);
-    setSemestreId('');
-  }, [directGrupoModuloId, setSemestreId]);
-
-  useEffect(() => {
+    let active = true;
     const fetchOptions = async () => {
       setLoadingOptions(true);
       setError(null);
@@ -610,8 +601,9 @@ export default function RegistroAuxiliarPage() {
           functions,
           'getDatosGeneralesGlobales',
         );
-        if (isDirectRegistro) {
+        if (!showFilters) {
           const datosResult = await getDatosGeneralesGlobales();
+          if (!active) return;
           setGrupos([]);
           setSemestres([]);
           setDatosGenerales(datosResult.data.datoGeneral || datosResult.data.datosGenerales || null);
@@ -628,6 +620,7 @@ export default function RegistroAuxiliarPage() {
           }
         >(functions, 'listRegistroAuxiliarOpciones');
         const opcionesResult = await listRegistroAuxiliarOpciones();
+        if (!active) return;
         const nextGrupos = (opcionesResult.data.grupos || [])
           .filter((grupo) => (grupo.grupoModulos || []).length > 0)
           .sort((a, b) => String(a.nombreDisplay ?? '').localeCompare(String(b.nombreDisplay ?? ''), 'es', { numeric: true }));
@@ -636,14 +629,15 @@ export default function RegistroAuxiliarPage() {
         setDatosGenerales(opcionesResult.data.datoGeneral || opcionesResult.data.datosGenerales || null);
       } catch (err) {
         console.error('Error loading registro auxiliar options', err);
-        setError('No se pudieron cargar los grupos para el registro auxiliar.');
+        if (active) setError('No se pudieron cargar los grupos para el registro auxiliar.');
       } finally {
-        setLoadingOptions(false);
+        if (active) setLoadingOptions(false);
       }
     };
 
     void fetchOptions();
-  }, [auth, functions, isDirectRegistro]);
+    return () => { active = false; };
+  }, [auth, functions, showFilters, soloSemestreActual, semestreActualLimitado]);
 
   const grupoModuloOptions = useMemo<GrupoModuloOption[]>(
     () =>
@@ -674,19 +668,31 @@ export default function RegistroAuxiliarPage() {
   );
 
   const semestreOptions = useMemo(() => {
+    if (soloSemestreActual) return semestres.filter((semestre) => semestre.id === semestreActualLimitado);
+    if (isDocente) return semestres;
     const options = loadingOptions
       ? settings.general.semestres
       : semestres.filter((semestre) => availableSemestreIds.has(semestre.id));
     const current = settings.general.semestres.find((semestre) => semestre.id === settings.general.semestreActualId);
     return current && !options.some((semestre) => semestre.id === current.id) ? [current, ...options] : options;
-  }, [availableSemestreIds, loadingOptions, semestres, settings.general.semestres, settings.general.semestreActualId]);
+  }, [availableSemestreIds, isDocente, loadingOptions, semestres, settings.general.semestres, settings.general.semestreActualId, soloSemestreActual, semestreActualLimitado]);
 
+  const directOption = isDirectRegistro
+    ? grupoModuloOptions.find((option) => String(option.id) === directGrupoModuloId)
+    : undefined;
+  let selectedSemestreId = semestreId;
+  if (soloSemestreActual) {
+    selectedSemestreId = String(semestreOptions[0]?.id ?? '');
+  } else if (isDocente && isDirectRegistro) {
+    selectedSemestreId = String(directOption?.grupo.semestreId ?? '');
+  } else if (isDocente && !semestreOptions.some((option) => String(option.id) === semestreId)) {
+    selectedSemestreId = String(semestreOptions[0]?.id ?? '');
+  }
   const filteredGrupoModuloOptions = useMemo(
-    () => {
-      const selectedSemester = isDocente ? String(settings.general.semestreActualId ?? '') : semestreId;
-      return selectedSemester ? grupoModuloOptions.filter(option => String(option.grupo.semestreId ?? '') === selectedSemester) : [];
-    },
-    [grupoModuloOptions, semestreId, isDocente, settings.general.semestreActualId],
+    () => selectedSemestreId
+      ? grupoModuloOptions.filter((option) => String(option.grupo.semestreId ?? '') === selectedSemestreId)
+      : [],
+    [grupoModuloOptions, selectedSemestreId],
   );
 
   // Resolve the default in the same render as the options, without waiting for another effect.
@@ -695,6 +701,22 @@ export default function RegistroAuxiliarPage() {
       ? selectedGrupoModuloId
       : String(filteredGrupoModuloOptions[0]?.id ?? '')
   );
+  const registro = String(loadedRegistro?.grupoModulo?.id) === grupoModuloId &&
+    (!soloSemestreActual || (semestreActualLimitado !== null && loadedRegistro?.grupo?.semestreId === semestreActualLimitado))
+    ? loadedRegistro : null;
+  const selectedOption = directOption ?? filteredGrupoModuloOptions.find((option) => String(option.id) === grupoModuloId);
+  const semestreFin = registro ? registro.grupo?.semestre?.fin : selectedOption?.grupo.semestre?.fin;
+  const semestreFinished = useCalendarPeriodFinished(semestreFin);
+  const docenteReadOnly = isDocente && semestreFinished;
+  const selectedOptionPermitida = selectedOption && (!soloSemestreActual ||
+    (semestreActualLimitado !== null && selectedOption.grupo.semestreId === semestreActualLimitado));
+  const registroWritable = !isDocente || (!semestreFinished && Boolean(registro || selectedOptionPermitida));
+  const canEditRegistro = can('registro-auxiliar', 'edit') && registroWritable;
+  const canEditStudentUser = canEditRegistro && can('users', 'edit');
+  const showStudentEditButton = canEditStudentUser && settings.registroAuxiliar?.mostrarBotonEditarEstudiantes !== false;
+  const canEditModuloFechas = canEditRegistro;
+  const canCreateRegistroMatriculas = can('registro-auxiliar', 'create') && registroWritable;
+  const canDeleteRegistroMatriculas = can('registro-auxiliar', 'delete') && registroWritable;
   const { queue: gradeQueue, status: gradeSaveStatus, enqueue: queueGrades, flush: flushGrades } = useRegistroGradeQueue(user?.uid, grupoModuloId, canEditRegistro);
   const [gradeHistory] = useState(() => new RegistroGradeHistory<GradeHistoryLocation>());
 
@@ -724,6 +746,7 @@ export default function RegistroAuxiliarPage() {
       setRegistro(null);
       setNotas({});
       setEfsrtPppNotas({});
+      setLoadingRegistro(false);
       return;
     }
     setLoadingRegistro(true);
@@ -762,7 +785,9 @@ export default function RegistroAuxiliarPage() {
       console.error('Error loading registro auxiliar', err);
       setRegistro(null);
       setEfsrtPppNotas({});
-      setError('No se pudo cargar el registro auxiliar.');
+      setError(err instanceof Error && 'code' in err && err.code === 'functions/permission-denied'
+        ? err.message
+        : 'No se pudo cargar el registro auxiliar.');
     } finally {
       if (request === registroRequestRef.current) setLoadingRegistro(false);
     }
@@ -770,7 +795,7 @@ export default function RegistroAuxiliarPage() {
 
   useEffect(() => {
     void fetchRegistro();
-  }, [fetchRegistro]);
+  }, [fetchRegistro, soloSemestreActual, semestreActualLimitado]);
 
   useEffect(() => {
     pendingPageFocusRef.current = null;
@@ -1935,7 +1960,7 @@ export default function RegistroAuxiliarPage() {
   };
 
   const handleRetireMatricula = async (student: Estudiante) => {
-    if (!registro?.grupoModulo?.id || retiringModuloEstudianteId !== null) return;
+    if (!canDeleteRegistroMatriculas || !registro?.grupoModulo?.id || retiringModuloEstudianteId !== null) return;
     const studentName = getStudentName(student);
     const confirmed = window.confirm(
       `¿Retirar a ${studentName} de este grupo-módulo? Sus inscripciones en los demás módulos se conservarán.`,
@@ -1972,7 +1997,7 @@ export default function RegistroAuxiliarPage() {
   };
 
   const startModuloFechasEdit = () => {
-    if (!registro?.grupoModulo) return;
+    if (!canEditModuloFechas || !registro?.grupoModulo) return;
     setFechaInicioModulo(formatDateInput(registro.grupoModulo.inicio));
     setFechaFinModulo(formatDateInput(registro.grupoModulo.fin));
     setEditingModuloFechas(true);
@@ -1985,7 +2010,7 @@ export default function RegistroAuxiliarPage() {
   };
 
   const saveModuloFechas = async () => {
-    if (!registro?.grupoModulo?.id) return;
+    if (!canEditModuloFechas || !registro?.grupoModulo?.id) return;
     setSavingModuloFechas(true);
     setError(null);
     setMessage(null);
@@ -2095,24 +2120,25 @@ export default function RegistroAuxiliarPage() {
             {gradeSaveStatus.saving || gradeSaveStatus.pending > 0 ? 'Guardando…' : 'Listo'}
           </Typography>}
         </Box>
-        {docenteReadOnly && <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: { md: 'nowrap' } }}>(Modulo Finalizado)</Typography>}
-        {(!isDirectRegistro || isDocente) && (
+        {docenteReadOnly && <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: { md: 'nowrap' } }}>Semestre finalizado · Solo lectura</Typography>}
+        {showFilters && (
           <>
             <Stack direction="row" spacing={1} sx={{ flex: isDirectRegistro ? '0 0 auto' : { xs: isDocente ? '1 1 240px' : '1 1 300px', md: '1 1 0' }, maxWidth: { xs: 778, md: 'none' }, minWidth: 0 }}>
-              <FormControl size="small" sx={{ width: 100, minWidth: 100, flexShrink: 0 }} disabled={isDocente || !semestreOptions.length}>
+              <FormControl size="small" sx={{ width: 100, minWidth: 100, flexShrink: 0 }} disabled={soloSemestreActual || !semestreOptions.length}>
                 <InputLabel id="registro-semestre-label">Semestre</InputLabel>
                 <Select
                   labelId="registro-semestre-label"
                   label="Semestre"
-                  value={isDocente ? String(settings.general.semestreActualId ?? '') : semestreId}
+                  value={selectedSemestreId}
                   MenuProps={selectMenuProps}
                   onChange={(event) => {
                     setSemestreId(String(event.target.value));
                     setGrupoModuloId('');
+                    if (isDirectRegistro) router.replace('/intranet/registro-auxiliar', { scroll: false });
                   }}
                 >
-                  {semestreId && !semestreOptions.some((item) => String(item.id) === semestreId) ? (
-                    <MenuItem value={semestreId}>Semestre {semestreId}</MenuItem>
+                  {selectedSemestreId && !semestreOptions.some((item) => String(item.id) === selectedSemestreId) ? (
+                    <MenuItem value={selectedSemestreId}>Semestre {selectedSemestreId}</MenuItem>
                   ) : null}
                   {semestreOptions.map((semestre) => (
                     <MenuItem key={semestre.id} value={String(semestre.id)}>
@@ -2122,11 +2148,11 @@ export default function RegistroAuxiliarPage() {
                 </Select>
               </FormControl>
               {!isDirectRegistro && <FormControl size="small" sx={{ flex: 1, minWidth: 0 }} disabled={loadingOptions || !filteredGrupoModuloOptions.length}>
-                <InputLabel id="registro-modulo-label">Modulo</InputLabel>
+                <InputLabel id="registro-modulo-label">Módulo</InputLabel>
                 <Select
                   labelId="registro-modulo-label"
-                  label="Modulo"
-                  value={grupoModuloId}
+                  label="Módulo"
+                  value={filteredGrupoModuloOptions.length ? grupoModuloId : ''}
                   MenuProps={selectMenuProps}
                   onChange={(event) => setGrupoModuloId(String(event.target.value))}
                 >
@@ -2280,7 +2306,7 @@ export default function RegistroAuxiliarPage() {
                     ...(editingModuloFechas ? { minHeight: 42 } : {}),
                   }}
                 >
-                  {editingModuloFechas ? (
+                  {canEditModuloFechas && editingModuloFechas ? (
                     <Stack direction="row" spacing={0.5} alignItems="center" useFlexGap flexWrap="wrap" onMouseDown={(event) => event.stopPropagation()}>
                       <Box
                         component="input"
@@ -2944,7 +2970,7 @@ export default function RegistroAuxiliarPage() {
           ) : (
             <Box sx={{ py: 6, textAlign: 'center', color: 'text.secondary' }}>
               {isDocente
-                ? 'Selecciona uno de tus modulos para cargar el registro.'
+                ? 'Selecciona un semestre y uno de tus módulos para consultar el registro.'
                 : 'Selecciona un semestre y modulo para cargar el registro.'}
             </Box>
           )}

@@ -53,6 +53,7 @@ export const PERMISSION_ENTITIES: PermissionEntity[] = [
   { id: "roles", title: "Roles", section: "Registros" },
   { id: "documentos-reportes", title: "Actas y Nominas", section: "Reportes" },
   { id: "certificados-titulos", title: "Certificados y Titulos", section: "Reportes" },
+  { id: "diplomas", title: "Diplomas", section: "Reportes" },
   { id: "reportes-parte-diario", title: "Parte diario", section: "Reportes" },
   { id: "post", title: "Publicaciones", section: "Mantenimiento" },
   { id: "settings", title: "Settings", section: "Mantenimiento" },

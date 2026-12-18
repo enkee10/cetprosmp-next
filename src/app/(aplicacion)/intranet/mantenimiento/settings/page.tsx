@@ -94,6 +94,7 @@ const normalizeDraftSettings = (value: Partial<AppSettings> | null | undefined):
     },
     registroAuxiliar: {
       mostrarBotonEditarEstudiantes: value?.registroAuxiliar?.mostrarBotonEditarEstudiantes !== false,
+      permitirSemestresAnterioresDocentes: value?.registroAuxiliar?.permitirSemestresAnterioresDocentes !== false,
     },
     general: {
       ...defaultAppSettings.general,
@@ -619,6 +620,18 @@ export default function SettingsPage() {
               onChange={(_, checked) => setDraft(current => ({
                 ...current,
                 registroAuxiliar: { ...current.registroAuxiliar, mostrarBotonEditarEstudiantes: checked },
+              }))}
+            />}
+          />
+
+          <FormControlLabel
+            label="Activar que los docentes puedan ver sus registros de notas de semestres anteriores"
+            control={<Switch
+              checked={safeDraft.registroAuxiliar.permitirSemestresAnterioresDocentes}
+              disabled={loading || saving || !canEditSettings}
+              onChange={(_, checked) => setDraft(current => ({
+                ...current,
+                registroAuxiliar: { ...current.registroAuxiliar, permitirSemestresAnterioresDocentes: checked },
               }))}
             />}
           />

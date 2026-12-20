@@ -46,7 +46,7 @@ const mocks={
  import{useIntranetMenuSections}from'./src/hooks/useIntranetMenuSections';import{MatriculasPage}from'./src/components/intranet/matriculas/MatriculasClient';
  function App(){const[show,setShow]=useState(true);const{sections}=useIntranetMenuSections();return <><button onClick={()=>setShow(!show)}>{show?'Otra página':'Volver a matrículas'}</button><output>{sections.flatMap(s=>s.items).map(i=>i.title).join('|')}</output>{show?<MatriculasPage/>:<p>Otra página abierta</p>}</>}
  window.calls=[];window.tokens=[];window.photos=[];window.autoPhotos=false;window.totalRows=150;createRoot(document.getElementById('root')).render(<AuthProvider><AppSettingsProvider><App/></AppSettingsProvider></AuthProvider>);`,resolveDir:root,loader:'tsx'},
- bundle:true,write:false,format:'iife',jsx:'automatic',define:{'process.env.NODE_ENV':'"development"'},
+ bundle:true,write:false,format:'iife',jsx:'automatic',define:{'process.env.NODE_ENV':'"development"','process.env':'{}'},
  plugins:[{name:'fixtures',setup(b){b.onResolve({filter:/.*/},args=>mocks[args.path]?{path:args.path,namespace:'fixture'}:undefined);
  b.onLoad({filter:/.*/,namespace:'fixture'},args=>({contents:mocks[args.path],loader:'tsx',resolveDir:root}));
  b.onResolve({filter:/^@\//},args=>{const p=path.join(root,'src',args.path.slice(2));for(const suffix of ['.ts','.tsx','/index.ts','/index.tsx'])if(fs.existsSync(p+suffix))return {path:p+suffix};});}}]});
@@ -62,7 +62,7 @@ const mocks={
   assert.equal(await page.getByRole('combobox',{name:/^Grupo-modulo/}).count(),1,'Teacher chooses assigned modules within Matriculas');
   assert.equal(await page.getByRole('combobox',{name:'Semestre',exact:true}).isDisabled(),true);
   assert.equal(await page.getByRole('combobox',{name:'Semestre',exact:true}).innerText(),'2026-2');
-  assert.equal(await page.getByRole('heading',{level:1}).innerText(),'Lista M\u00f3dulo 1');
+  assert.equal(await page.getByRole('heading',{level:1}).innerText(),'Matr\u00edculas');
   assert.equal(await page.getByRole('combobox',{name:/^Grupo-modulo/}).innerText(),'Grupo 1');
   assert.deepEqual(await page.evaluate(()=>window.calls.find(c=>c.name==='listMatriculasPage').input.grupoModuloIds),[1]);
   assert.equal(await page.evaluate(()=>window.calls.filter(c=>c.name==='refreshMyClaims').length),0);
@@ -131,7 +131,7 @@ const mocks={
   await page.getByRole('option',{name:'Grupo 2',exact:true}).click();
   assert.equal(await page.getByRole('listbox').count(),0,'Selecting a module closes the dropdown immediately');
 
-  await page.getByRole('heading',{level:1,name:'Lista M\u00f3dulo 2',exact:true}).waitFor();
+  await page.getByRole('heading',{level:1,name:'Matr\u00edculas',exact:true}).waitFor();
   await page.waitForFunction(()=>window.calls.some(c=>c.name==='listMatriculasPage'&&c.input.grupoModuloIds.length===1&&c.input.grupoModuloIds[0]===2));
   await page.goto('http://127.0.0.1:3001/?cached');
   await page.waitForFunction(()=>typeof window.releasePermissions==='function');

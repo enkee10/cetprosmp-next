@@ -40,8 +40,8 @@ async function insert(type, data) {
   const userB = await insert('User', { documentId: `teacher-b-${suffix}`, rolId: 4 });
   const teacherA = await insert('Personal', { userId: userA });
   const teacherB = await insert('Personal', { userId: userB });
-  const previous = await insert('Semestre', { titulo: '2026-1', fin: '2026-01-01T00:00:00Z' });
-  const current = await insert('Semestre', { titulo: '2026-2', fin: '2099-01-01T00:00:00Z' });
+  const previous = await insert('Semestre', { titulo: '2026-1', inicio: '2025-08-10T00:00:00Z', fin: '2026-01-01T00:00:00Z' });
+  const current = await insert('Semestre', { titulo: '2026-2', inicio: '2026-02-01T00:00:00Z', fin: '2099-01-01T00:00:00Z' });
   const other = await insert('Semestre', { titulo: '2025-2', fin: '2025-12-31T00:00:00Z' });
   await dc.executeGraphql('mutation CleanSemesterSettings($keys: [String!]!) { appSetting_deleteMany(where:{settingKey:{in:$keys}}) }', {
     variables: { keys: ['general.semestreActualId', 'formularioMatricula.semestreId', REGISTRO_AUXILIAR_HISTORICO_KEY] },
@@ -98,7 +98,7 @@ async function insert(type, data) {
   assert.ok(fechas.fin.startsWith('2026-02-01'), 'The module end does not close the register while its semester is open');
   await saveRegistroAuxiliar.run({ grupoModuloId: currentA, partial: true, notas: [] }, context);
   await assert.rejects(() => saveRegistroAuxiliar.run({ grupoModuloId: currentB }, context), (e) => e.code === 'permission-denied');
-  const closed = (e) => e.code === 'failed-precondition' && /semestre finalizó/.test(e.message);
+  const closed = (e) => e.code === 'failed-precondition' && /Comenzó el siguiente semestre/.test(e.message);
   for (const [handler, input] of [
     [saveRegistroAuxiliar, { partial: true, notas: [] }],
     [saveRegistroAuxiliar, { notas: [] }],
@@ -111,8 +111,13 @@ async function insert(type, data) {
     await assert.rejects(() => handler.run({ grupoModuloId: oldA, ...input }, context), closed);
   }
   await dc.executeGraphql('mutation Finish($id:Int!){semestre_update(id:$id,data:{fin:"2026-02-02T00:00:00Z"})}', { variables: { id: current } });
+  await saveRegistroAuxiliar.run({ grupoModuloId: currentA, partial: true, notas: [] }, context);
+  const following = await insert('Semestre', { titulo: '2027-1', inicio: '2099-03-01T00:00:00Z' });
+  await saveRegistroAuxiliar.run({ grupoModuloId: currentA, partial: true, notas: [] }, context);
+  await updateRegistroAuxiliarGrupoModuloFechas.run({ grupoModuloId: currentA, fin: '2026-02-03' }, context);
+  await dc.executeGraphql('mutation BeginNext($id:Int!){semestre_update(id:$id,data:{inicio:"2026-03-01T00:00:00Z"})}', { variables: { id: following } });
   await assert.rejects(() => saveRegistroAuxiliar.run({ grupoModuloId: currentA }, context), closed,
-    'The latest and configured semester also becomes read-only');
+    'The following semester start closes the previous register, even before Settings is switched');
   assert.equal((await getRegistroAuxiliar.run({ grupoModuloId: currentA }, context)).grupoModulo.id, currentA);
   const disabledSettings = {
     ...appSettings,

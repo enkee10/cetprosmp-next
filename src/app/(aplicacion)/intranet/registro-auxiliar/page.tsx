@@ -2,7 +2,8 @@
 
 import { nombreConTransitabilidad } from '@/lib/transitabilidad';
 
-import { useCalendarPeriodFinished } from '@/hooks/useCalendarPeriodFinished';
+import { useCalendarDeadline } from '@/hooks/useCalendarDeadline';
+import { registroAuxiliarClosesAt } from '@/lib/dateOnly';
 import { isDocenteRole } from '@/lib/intranetPermissions';
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -705,13 +706,17 @@ export default function RegistroAuxiliarPage() {
     (!soloSemestreActual || (semestreActualLimitado !== null && loadedRegistro?.grupo?.semestreId === semestreActualLimitado))
     ? loadedRegistro : null;
   const selectedOption = directOption ?? filteredGrupoModuloOptions.find((option) => String(option.id) === grupoModuloId);
-  const semestreFin = registro ? registro.grupo?.semestre?.fin : selectedOption?.grupo.semestre?.fin;
-  const semestreFinished = useCalendarPeriodFinished(semestreFin);
-  const docenteReadOnly = isDocente && semestreFinished;
+  const registroSemestre = registro ? registro.grupo : selectedOption?.grupo;
+  const semestreFinished = useCalendarDeadline(registroAuxiliarClosesAt(
+    { ...registroSemestre?.semestre, id: registroSemestre?.semestreId },
+    settings.general.semestres,
+    settings.general.semestreActualId,
+  ));
   const selectedOptionPermitida = selectedOption && (!soloSemestreActual ||
     (semestreActualLimitado !== null && selectedOption.grupo.semestreId === semestreActualLimitado));
   const registroWritable = !isDocente || (!semestreFinished && Boolean(registro || selectedOptionPermitida));
   const canEditRegistro = can('registro-auxiliar', 'edit') && registroWritable;
+  const registroReadOnly = Boolean(registro) && !canEditRegistro;
   const canEditStudentUser = canEditRegistro && can('users', 'edit');
   const showStudentEditButton = canEditStudentUser && settings.registroAuxiliar?.mostrarBotonEditarEstudiantes !== false;
   const canEditModuloFechas = canEditRegistro;
@@ -2112,18 +2117,19 @@ export default function RegistroAuxiliarPage() {
         alignItems="center"
         sx={{ flexWrap: { xs: 'wrap', md: 'nowrap' }, mb: 0, pb: '5px', rowGap: 0.5 }}
       >
-        <Box sx={{ flex: isDocente ? '0 0 100px' : { xs: '1 1 180px', md: '0 1 auto' }, minWidth: 0, ...(isDocente ? { width: 100, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignSelf: 'stretch', minHeight: 32 } : {}) }}>
+        <Box sx={{ flex: { xs: '1 1 180px', md: '0 1 auto' }, minWidth: 0, alignSelf: 'flex-start' }}>
           <Typography component="h1" variant="h6" sx={{ fontWeight: 800, fontSize: 18, lineHeight: 1.1, m: 0, overflowWrap: 'anywhere' }}>
-            {isDocente ? 'RAE' : registroTitle}
+            {registroTitle}
           </Typography>
-          {canEditRegistro && registro && !gradeSaveStatus.error && <Typography variant="caption" color="text.secondary" role="status" aria-live="polite" sx={{ display: 'block', m: 0, lineHeight: 1 }}>
-            {gradeSaveStatus.saving || gradeSaveStatus.pending > 0 ? 'Guardando…' : 'Listo'}
-          </Typography>}
+          <Box sx={{ height: 12, mt: '1mm' }}>
+            {registro && (registroReadOnly || !gradeSaveStatus.error) && <Typography variant="caption" color="text.secondary" role="status" aria-live="polite" sx={{ display: 'block', m: 0, lineHeight: 1, whiteSpace: 'nowrap' }}>
+              {registroReadOnly ? 'Módulo anterior (Solo lectura)' : gradeSaveStatus.saving || gradeSaveStatus.pending > 0 ? 'Guardando…' : 'Listo'}
+            </Typography>}
+          </Box>
         </Box>
-        {docenteReadOnly && <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: { md: 'nowrap' } }}>Semestre finalizado · Solo lectura</Typography>}
         {showFilters && (
           <>
-            <Stack direction="row" spacing={1} sx={{ flex: isDirectRegistro ? '0 0 auto' : { xs: isDocente ? '1 1 240px' : '1 1 300px', md: '1 1 0' }, maxWidth: { xs: 778, md: 'none' }, minWidth: 0 }}>
+            <Stack direction="row" spacing={1} sx={{ flex: isDirectRegistro ? '0 0 auto' : { xs: '1 1 300px', md: '1 1 0' }, maxWidth: { xs: 778, md: 'none' }, minWidth: 0 }}>
               <FormControl size="small" sx={{ width: 100, minWidth: 100, flexShrink: 0 }} disabled={soloSemestreActual || !semestreOptions.length}>
                 <InputLabel id="registro-semestre-label">Semestre</InputLabel>
                 <Select
@@ -2969,9 +2975,7 @@ export default function RegistroAuxiliarPage() {
             </Box>
           ) : (
             <Box sx={{ py: 6, textAlign: 'center', color: 'text.secondary' }}>
-              {isDocente
-                ? 'Selecciona un semestre y uno de tus módulos para consultar el registro.'
-                : 'Selecciona un semestre y modulo para cargar el registro.'}
+              Selecciona un semestre y módulo para cargar el registro.
             </Box>
           )}
         </Box>

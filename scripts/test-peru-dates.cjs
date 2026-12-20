@@ -11,6 +11,7 @@ if (!process.env.PERU_DATE_TEST_CHILD) {
   }
 } else {
   const dates = require('../functions/lib/shared/appDateTime.js');
+  const { registroAuxiliarClosesAt } = require('../functions/lib/shared/registroAuxiliarPeriod.js');
   const mappers = require('../functions/lib/modules/core/userMappers.js');
   const { buildMatriculaSchedule } = require('../functions/lib/modules/core/matriculaSchedule.js');
   const { generateEventoOcurrencias } = require('../functions/lib/modules/calendarios/handlers.js');
@@ -31,6 +32,16 @@ if (!process.env.PERU_DATE_TEST_CHILD) {
   assert.equal(dates.isCalendarPeriodActive({ inicio: '2026-08-10', fin: '2026-12-23' }, new Date('2026-08-10T04:59:59Z')), false);
   assert.equal(dates.isCalendarPeriodActive({ inicio: '2026-08-10', fin: '2026-12-23' }, new Date('2026-12-24T04:59:59Z')), true);
   assert.equal(dates.isCalendarPeriodFinished(null), false);
+  const semester = { id: 4, inicio: '2026-08-10T00:00:00Z', fin: '2026-12-17T05:00:00Z' };
+  const following = { id: 42, inicio: '2027-03-01T00:00:00Z' };
+  const deadline = Date.parse('2027-03-01T05:00:00Z');
+  assert.equal(registroAuxiliarClosesAt(semester, [semester], 4), null, 'Current semester stays open when no following start exists');
+  assert.equal(registroAuxiliarClosesAt(semester, [semester, { id: 42 }], 4), null, 'Creating an undated future semester does not close the register');
+  assert.equal(registroAuxiliarClosesAt(semester, [following, semester], 4), deadline);
+  assert.equal(registroAuxiliarClosesAt(semester, [semester, following], 42), deadline, 'Changing Settings before the following start does not close the previous semester early');
+  assert(new Date('2027-03-01T04:59:59.999Z').getTime() < deadline);
+  assert(new Date('2027-03-01T05:00:00Z').getTime() >= deadline);
+  assert.equal(registroAuxiliarClosesAt({ id: 3, fin: '2026-07-24' }, [semester], 4), Date.parse('2026-08-10T05:00:00Z'));
   assert.equal(dates.toDateOnlyInputValue('2026-12-24T04:59:59.000000Z'), '2026-12-23', 'Existing calendar end-of-day instants retain the Peru date');
   assert.equal(dates.calendarDayEndExclusive('2026-12-24T04:59:59.000000Z'), Date.parse('2026-12-24T05:00:00Z'));
   assert.equal(dates.formatDateOnly('2026-12-24T04:59:59.000000Z'), '23/12/2026');

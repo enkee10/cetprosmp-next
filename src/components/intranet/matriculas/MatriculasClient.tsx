@@ -1,6 +1,5 @@
 'use client';
 
-import { nombreConTransitabilidad } from '@/lib/transitabilidad';
 
 import { isCalendarPeriodActive, dayInAppTimeZone, ageInAppTimeZone, formatInstantDateInAppTimeZone, formatDateOnly, formatDateTimeInAppTimeZone, getDateOnlyLocalDate } from '@/lib/dateOnly';
 
@@ -936,11 +935,6 @@ const studentInitials = (user?: MatriculaUser | null) => {
 const getSemestreLabel = (semestre?: SemestreOption | null) =>
   semestre?.titulo || semestre?.nombre || (semestre?.id ? `Semestre ${semestre.id}` : '');
 
-const formatSemestreShortLabel = (value: string | null | undefined) => {
-  const text = String(value || '').trim();
-  return text.replace(/^20(\d{2})\s*-\s*/, '$1-') || 'Periodo';
-};
-
 const getGrupoModuloSemestreId = (grupoModulo?: MatriculaGrupoModuloOption | null) => {
   const id = Number(grupoModulo?.grupo?.semestre?.id ?? grupoModulo?.grupo?.semestreId ?? 0);
   return Number.isFinite(id) && id > 0 ? id : 0;
@@ -966,16 +960,6 @@ const getGrupoModuloFilterLabel = (grupoModulo: MatriculaGrupoModuloOption) => {
   const nombre = String(grupoModulo.nombre || '').trim();
   if (nombre) return nombre;
   return grupoModulo.modulo?.titulo
-    || grupoModulo.modulo?.tituloComercial
-    || grupoModulo.grupo?.nombreDisplay
-    || `Grupo-modulo ${grupoModulo.id}`;
-};
-
-const getGrupoModuloMenuName = (grupoModulo: MatriculaGrupoModuloOption) => {
-  const nombre = String(grupoModulo.nombre || '').trim();
-  const cleanNombre = nombre.split('[')[0]?.trim();
-  return cleanNombre
-    || grupoModulo.modulo?.titulo
     || grupoModulo.modulo?.tituloComercial
     || grupoModulo.grupo?.nombreDisplay
     || `Grupo-modulo ${grupoModulo.id}`;
@@ -3097,14 +3081,6 @@ export function MatriculasPage() {
     const userKey = String(user?.uid || user?.email || '').trim();
     return userKey ? `${MATRICULA_DOCENTE_GRID_PREFERENCES_KEY_PREFIX}${userKey}` : '';
   }, [isDocente, user?.email, user?.uid]);
-  const directGrupoModuloNameParam = useMemo(
-    () => asString(searchParams.get('moduloNombre')).trim(),
-    [searchParams],
-  );
-  const directSemestrePeriodoParam = useMemo(
-    () => asString(searchParams.get('periodo')).trim(),
-    [searchParams],
-  );
 
   useEffect(() => {
     if (!isDocente) {
@@ -3371,52 +3347,6 @@ export function MatriculasPage() {
     });
     return result.data.matriculas;
   }, [pageRequest.semestreId, pageRequest.grupoModuloIds]);
-
-  const pageTitle = useMemo(() => {
-    const isDocenteRoute = isDocente || Boolean(directGrupoModuloId);
-    if (!isDocenteRoute) return 'Matriculas';
-
-    const targetGrupoModulo = isDirectGrupoModuloView
-      ? grupoModuloFilterOptions.find((item) => String(item.id) === directGrupoModuloId) ?? null
-      : selectedGrupoModuloFilterOptions.length === 1
-        ? selectedGrupoModuloFilterOptions[0]
-        : null;
-
-    if (isDocente) {
-      const moduleTitle = (item: MatriculaGrupoModuloOption) =>
-        nombreConTransitabilidad(item.modulo?.titulo || item.modulo?.tituloComercial || `Modulo ${item.moduloId}`, item.transitabilidad, item.numeroTransitabilidad);
-      const names = targetGrupoModulo ? [moduleTitle(targetGrupoModulo)]
-        : Array.from(new Set(selectedGrupoModuloFilterOptions.map(moduleTitle)));
-      return names.length ? `Lista ${names.join(', ')}` : 'Lista de Matriculas';
-    }
-
-    if (targetGrupoModulo) {
-      const semestreLabel = getSemestreLabel(getGrupoModuloSemestreOption(targetGrupoModulo))
-        || selectedSemestreFilterLabel;
-      return `Lista ${getGrupoModuloMenuName(targetGrupoModulo)} ${formatSemestreShortLabel(semestreLabel)}`;
-    }
-
-    if (directGrupoModuloNameParam) {
-      const periodo = directSemestrePeriodoParam
-        || (selectedSemestreFilterLabel ? formatSemestreShortLabel(selectedSemestreFilterLabel) : '');
-      return ['Lista', directGrupoModuloNameParam, periodo ? formatSemestreShortLabel(periodo) : '']
-        .filter(Boolean)
-        .join(' ');
-    }
-
-    return selectedSemestreFilterLabel
-      ? `Lista de Matriculas ${formatSemestreShortLabel(selectedSemestreFilterLabel)}`
-      : 'Lista de Matriculas';
-  }, [
-    directGrupoModuloId,
-    directGrupoModuloNameParam,
-    directSemestrePeriodoParam,
-    grupoModuloFilterOptions,
-    isDirectGrupoModuloView,
-    isDocente,
-    selectedGrupoModuloFilterOptions,
-    selectedSemestreFilterLabel,
-  ]);
 
   const handleExportDocenteSheet = useCallback(async () => {
     const grupoModuloId = Number(directGrupoModuloId);
@@ -4127,7 +4057,7 @@ export function MatriculasPage() {
     <IntranetListLayout
       message={error || avanzaNotice}
       messageSeverity={error ? 'error' : 'warning'}
-      title={pageTitle}
+      title="Matrículas"
       commands={
         <Stack direction="row" spacing={1.5} alignItems="center" flexWrap={isDocente ? { xs: 'wrap', md: 'nowrap' } : 'wrap'} useFlexGap>
           {!isDirectGrupoModuloView || isDocente ? (

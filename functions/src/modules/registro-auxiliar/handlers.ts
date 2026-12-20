@@ -1,4 +1,5 @@
-import { dayInAppTimeZone, isCalendarPeriodFinished, toDateOnlyInputValue } from "../../shared/appDateTime.js";
+import { dayInAppTimeZone, toDateOnlyInputValue } from "../../shared/appDateTime.js";
+import { registroAuxiliarClosesAt } from "../../shared/registroAuxiliarPeriod.js";
 import { https, runWith } from "firebase-functions/v1";
 import { savePartialRegistroGrades } from "./partialSave.js";
 import { lookupIdentityDocument, PANEL_API_PERU_SECRET } from "./documentLookup.js";
@@ -491,6 +492,7 @@ const REGISTRO_AUXILIAR_DOCENTE_MODULOS_QUERY = `
 const REGISTRO_AUXILIAR_ACCESS_QUERY = `
   query RegistroAuxiliarAccess($uid: String!, $grupoModuloId: Int!) {
     ${REGISTRO_AUXILIAR_DOCENTE_SETTINGS_FIELDS}
+    semestres(limit: 500) { id inicio fin }
     grupoModulos(
       where: { id: { eq: $grupoModuloId }, grupo: {
         archivado: { ne: true },
@@ -498,7 +500,7 @@ const REGISTRO_AUXILIAR_ACCESS_QUERY = `
       } },
       limit: 1
     ) {
-      grupo { semestre { id fin } }
+      grupo { semestre { id inicio fin } }
     }
   }
 `;
@@ -885,6 +887,7 @@ async function ensureRegistroAuxiliarAccess(
   const response = await dataConnect.executeGraphql<{
     grupoModulos: Array<{ grupo?: { semestre?: RegistroAuxiliarSemestreOption | null } | null }>;
     appSettings: RegistroAuxiliarDocenteSetting[];
+    semestres: RegistroAuxiliarSemestreOption[];
   }, { uid: string; grupoModuloId: number }>(
     REGISTRO_AUXILIAR_ACCESS_QUERY,
     { variables: { uid, grupoModuloId } },
@@ -898,8 +901,9 @@ async function ensureRegistroAuxiliarAccess(
   if (!puedeConsultarHistorialDocente(settings) && semestre.id !== resolveConfiguredCurrentSemestreId(settings)) {
     throw new https.HttpsError("permission-denied", "La consulta de notas está limitada al semestre actual.");
   }
-  if (action !== "view" && isCalendarPeriodFinished(semestre.fin)) {
-    throw new https.HttpsError("failed-precondition", "El semestre finalizó. El registro auxiliar es de solo lectura.");
+  const closesAt = registroAuxiliarClosesAt(semestre, response.data.semestres ?? [], resolveConfiguredCurrentSemestreId(settings));
+  if (action !== "view" && closesAt !== null && Date.now() >= closesAt) {
+    throw new https.HttpsError("failed-precondition", "Comenzó el siguiente semestre. El registro auxiliar es de solo lectura.");
   }
 }
 

@@ -60,11 +60,14 @@ printFixture.estructura = Array.from({ length: 4 }, (_, unit) => ({
 const mocks = {
   '@/lib/firebase': `export const app={options:{projectId:'grade-fixture'}};`,
   '@/context/AuthContext': `const teacher=location.search.includes('docente');const user={uid:'teacher-fixture',level:teacher?100:600,role:teacher?4:'admin'};export const useAuth=()=>({user});`,
-  '@/hooks/useIntranetPermissions': `export const useIntranetPermissions=()=>({can:()=>true});`,
+  '@/hooks/useIntranetPermissions': `export const useIntranetPermissions=()=>({can:(_,action)=>!location.search.includes('sinEdicion')||action==='view'});`,
   '@/hooks/useCurrentSemestreFilter': `import{useState}from'react';export const useCurrentSemestreFilter=()=>useState('1');`,
   '@/hooks/useAppSettings': `import{defaultAppSettings}from'@/lib/appSettings';const settings={
     ...defaultAppSettings,
-    general:{...defaultAppSettings.general,semestres:[{id:1,titulo:'2026-2',fin:location.search.includes('finalizado')?'2000-01-01':'2026-12-23'}],semestreActualId:1},
+    general:{...defaultAppSettings.general,semestres:[
+      {id:1,titulo:'2026-2',inicio:location.search.includes('finalizado')?'1999-08-10':'2026-08-10',fin:location.search.includes('finalizado')||location.search.includes('receso')?'2000-01-01':'2026-12-23'},
+      {id:3,titulo:'2027-1',inicio:location.search.includes('finalizado')?'2000-01-02':'2027-03-01'}
+    ],semestreActualId:1},
     registroAuxiliar:{...defaultAppSettings.registroAuxiliar,permitirSemestresAnterioresDocentes:!location.search.includes('limitado')}
   };export const useAppSettings=()=>({settings});`,
   '@/lib/matriculasListCache': `export const invalidateMatriculaLists=()=>{};`,
@@ -81,8 +84,8 @@ const mocks = {
   'firebase/functions': `const f={};export const getFunctions=()=>f;export const httpsCallable=(_,name)=>async input=>{
     window.calls.push({name,input});
     if(name==='getDatosGeneralesGlobales')return{data:{}};
-    const current={id:1,titulo:'2026-2',fin:location.search.includes('finalizado')?'2000-01-01':'2026-12-23'};
-    const previous={id:2,titulo:'2026-1',fin:'2026-01-01'};
+    const current={id:1,titulo:'2026-2',inicio:location.search.includes('finalizado')?'1999-08-10':'2026-08-10',fin:location.search.includes('finalizado')||location.search.includes('receso')?'2000-01-01':'2026-12-23'};
+    const previous={id:2,titulo:'2026-1',inicio:'2025-08-10',fin:'2026-01-01'};
     if(name==='getRegistroAuxiliar'){
       const id=input.grupoModuloId;
       if(id===52 && location.search.includes('limitado')) {
@@ -116,6 +119,47 @@ const mocks = {
     const cell = (student, indicator) => page.locator(`[data-nota-key="${student}:${indicator}"]`);
     const resolveSave = async index => page.evaluate(index => { const request = window.requests[index]; request.resolve({ saved: request.input.notas.length, efsrtPppSaved: request.input.efsrtPppPromedios.length }); }, index);
     const noReload = async () => assert.equal(await page.evaluate(() => window.calls.filter(call => call.name === 'getRegistroAuxiliar').length), 1);
+    if (process.argv.includes('--interface-only')) {
+      const title = page.getByRole('heading', { level: 1, name: 'Registro Auxiliar de Evaluación', exact: true });
+      for (const width of [390, 700, 1000, 1500]) {
+        await page.setViewportSize({ width, height: 1100 });
+        let sharedLayout;
+        for (const role of ['', 'docente&']) {
+          await page.goto(`http://127.0.0.1:3001/?${role}convencional`);
+          await cell(201, 3).waitFor();
+          const editableTitle = await title.boundingBox();
+          const editableHeader = await title.locator('..').boundingBox();
+          const state = await page.getByRole('status').innerText();
+          const editableStatus = await page.getByRole('status').boundingBox();
+          assert(Math.abs(editableStatus.y - editableTitle.y - editableTitle.height - 96 / 25.4) < 0.1, 'Status sits 1mm below the title');
+          assert.equal(state, 'Listo');
+          assert.equal(await cell(201, 3).getAttribute('readonly'), null);
+          if (sharedLayout) assert.deepEqual(editableHeader, sharedLayout, 'Teachers and other roles use the same header layout');
+          sharedLayout = editableHeader;
+          await page.goto(`http://127.0.0.1:3001/?${role}convencional&sinEdicion`);
+          await cell(201, 3).waitFor();
+          const readOnlyTitle = await title.boundingBox();
+          const readOnlyHeader = await title.locator('..').boundingBox();
+          assert.equal(readOnlyTitle.y, editableTitle.y, 'The title stays in place when Listo disappears');
+          assert.equal(readOnlyHeader.height, editableHeader.height, 'The status space remains reserved');
+          const readOnlyStatus = title.locator('..').getByRole('status');
+          assert.equal(await readOnlyStatus.innerText(), 'Módulo anterior (Solo lectura)');
+          const readOnlyStatusBox = await readOnlyStatus.boundingBox();
+          assert.equal(readOnlyStatusBox.x, editableStatus.x, 'Read-only text occupies the Listo position');
+          assert.equal(readOnlyStatusBox.y, editableStatus.y, 'Read-only text stays below the title');
+          assert.equal(await cell(201, 3).getAttribute('readonly'), '');
+          await page.getByText('Módulo anterior (Solo lectura)', { exact: true }).waitFor();
+          assert.equal(await page.getByRole('heading', { name: 'RAE', exact: true }).count(), 0);
+        }
+      }
+      await page.goto('http://127.0.0.1:3001/?docente&finalizado');
+      await cell(201, 3).waitFor();
+      await page.getByText('Módulo anterior (Solo lectura)', { exact: true }).waitFor();
+      await page.screenshot({ path: path.join(root, '.tmp/registro-interface.png') });
+      assert.deepEqual(errors, []);
+      console.log('Interfaz compartida: titulo completo, posicion estable sin Listo, Solo lectura y permisos correctos en ambos roles y cuatro anchos.');
+      return;
+    }
     {
       const fillHandle = page.getByTestId('registro-fill-handle');
       const fillValues = (student, first, length) => page.evaluate(({ student, first, length }) =>
@@ -517,18 +561,19 @@ const mocks = {
     await page.waitForFunction(() => !Object.keys(localStorage).some(key => key.startsWith('cetpro.registro-notas')));
     await noReload();
     await page.goto('http://127.0.0.1:3001/?docente'); await cell(201, 3).waitFor();
-    assert.equal(await page.getByRole('heading', { level: 1, name: 'RAE', exact: true }).innerText(), 'RAE');
+    assert.equal(await page.getByRole('heading', { level: 1, name: 'Registro Auxiliar de Evaluación', exact: true }).innerText(), 'Registro Auxiliar de Evaluación');
     const semester = page.getByRole('combobox', {name:'Semestre', exact:true});
     assert.equal(await semester.isDisabled(), false);
     assert.equal(await semester.innerText(), '2026-2');
     for (const width of [390, 700, 1000]) {
       await page.setViewportSize({ width, height: 1100 });
       const status = page.getByRole('status');
-      const statusBox = await status.boundingBox(), semesterBox = await semester.boundingBox();
+      const statusBox = await status.boundingBox();
       const buttonBox = await page.getByRole('button', { name: 'Vista previa de impresion', exact: true }).boundingBox();
       assert.equal(await status.innerText(), 'Listo');
-      assert(buttonBox.y < statusBox.y + statusBox.height, 'Buttons stay on the toolbar');
-      assert(Math.abs(statusBox.y + statusBox.height - semesterBox.y - semesterBox.height) < 2, 'Status stays at the bottom of the toolbar');
+      const headingBox = await page.getByRole('heading', { level: 1 }).boundingBox();
+      assert(buttonBox.x + buttonBox.width <= width, 'Actions fit within the viewport');
+      assert(statusBox.y >= headingBox.y + headingBox.height, 'Status stays below the title');
       assert.equal(await status.evaluate(element => getComputedStyle(element).marginBottom), '0px');
     }
     await page.setViewportSize({ width: 1500, height: 1100 });
@@ -549,7 +594,8 @@ const mocks = {
       assert(Math.abs(semesterBox.y-moduleBox.y)<2,'Register filters remain on one desktop row');
       assert(Math.abs(actionBox.y+actionBox.height/2-moduleBox.y-moduleBox.height/2)<2,'Register actions remain on the same desktop row');
       assert(Math.abs(actionBox.x-moduleBox.x-moduleBox.width-8)<2,'The register module selector uses all space up to the actions');
-      assert(Math.abs(statusBox.width-100)<1,'The RAE title and status keep their fixed 100px width');
+      const headingBox=await page.getByRole('heading',{level:1}).boundingBox();
+      assert(Math.abs(statusBox.width-headingBox.width)<1,'Title and status share the same width for every role');
       assert(moduleBox.width<previousModuleWidth,'The register selector shrinks with the desktop viewport');
       previousModuleWidth=moduleBox.width;
     }
@@ -565,7 +611,7 @@ const mocks = {
       await cell(201, 3).waitFor();
       await semester.click();
       await page.getByRole('option', { name: '2026-1', exact: true }).click();
-      await page.getByText('Semestre finalizado · Solo lectura', {exact:true}).waitFor();
+      await page.getByText('Módulo anterior (Solo lectura)', {exact:true}).waitFor();
       await page.getByText('REGISTRO AUXILIAR DE EVALUACION 2026-1', {exact:true}).waitFor();
       assert.equal(await moduleSelector.innerText(), 'Módulo anterior');
       assert.equal(await cell(201, 3).getAttribute('readonly'), '');
@@ -587,20 +633,31 @@ const mocks = {
     }
     await page.goto('http://127.0.0.1:3001/?docente&finalizado');
     await cell(201, 3).waitFor();
-    await page.getByText('Semestre finalizado · Solo lectura', {exact:true}).waitFor();
+    await page.getByText('Módulo anterior (Solo lectura)', {exact:true}).waitFor();
     assert.equal(await cell(201, 3).getAttribute('readonly'), '');
     await cell(201, 3).click(); await cell(202, 4).click({ modifiers: ['Shift'] });
     await page.keyboard.press('Delete');
     assert.equal(await cell(201, 3).inputValue(), '14', 'Delete respects the closed-semester read-only state');
-    assert.equal(await page.getByRole('status').count(), 0);
+    assert.equal(await page.getByRole('status').innerText(), 'Módulo anterior (Solo lectura)');
     assert.equal(await page.getByRole('button', { name: 'Vista previa de impresion', exact: true }).isEnabled(), true);
     assert.equal(await page.evaluate(() => window.calls.some(call => call.name === 'saveRegistroAuxiliar')), false);
-    // Open register crosses Peru midnight without reloading.
+    await page.goto('http://127.0.0.1:3001/?docente&receso');
+    await cell(201, 3).waitFor();
+    assert.equal(await cell(201, 3).getAttribute('readonly'), null, 'Semester end alone does not close the register');
+    await cell(201, 3).fill('15'); await cell(201, 3).blur();
+    await page.waitForFunction(() => window.requests.some(request => request.name === 'saveRegistroAuxiliar'));
+    assert.equal(await cell(201, 3).inputValue(), '15');
+    await page.evaluate(() => localStorage.clear());
+    // The end date passes without closing the register; the following start closes it at Lima midnight.
     await page.clock.install({time: new Date('2026-12-24T04:59:59Z')});
     await page.goto('http://127.0.0.1:3001/?docente'); await cell(201, 3).waitFor();
     assert.equal(await cell(201, 3).getAttribute('readonly'), null);
     await page.clock.runFor(1100);
-    await page.getByText('Semestre finalizado · Solo lectura', {exact:true}).waitFor();
+    assert.equal(await cell(201, 3).getAttribute('readonly'), null, 'It remains editable after the semester end');
+    await page.clock.setSystemTime(new Date('2027-03-01T04:59:59Z'));
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await page.clock.runFor(1100);
+    await page.getByText('Módulo anterior (Solo lectura)', {exact:true}).waitFor();
     assert.equal(await cell(201, 3).getAttribute('readonly'), '');
     await page.clock.setFixedTime(new Date());
     await page.goto('http://127.0.0.1:3001/'); await cell(201, 3).waitFor();

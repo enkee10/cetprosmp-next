@@ -128,8 +128,9 @@ const mocks = {
           await page.locator('[data-registro-unit-average-key="201:1"]').waitFor();
           await page.evaluate(async () => { await document.fonts.ready; await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); });
           const visible = print ? printEnabled : screenEnabled;
-          assert.equal(await page.locator('[data-registro-capacity-average]').count(), visible ? 3 : 0, 'Each environment obeys only its own preference');
-          assert.equal(await page.locator('[data-registro-capacity-average-key]').count(), visible ? 9 : 0);
+          assert.equal(await page.locator('[data-registro-capacity-average]').count(), visible ? 2 : 0, 'Each environment obeys its own preference and excludes single-capacity units');
+          assert.equal(await page.locator('[data-registro-capacity-average-key]').count(), visible ? 6 : 0);
+          assert.equal(await page.locator('[data-registro-capacity-average="103"]').count(), 0, 'A single capacity never duplicates the unit average');
           const unitCell = page.locator('[data-registro-unit-average-key="201:1"]');
           assert.equal((await unitCell.innerText()).trim(), occupational ? '18' : '17', 'Existing unit calculations stay unchanged');
           assert(Math.abs((await unitCell.boundingBox()).width - 40) < 0.2, 'Unit averages measure 40px');
@@ -138,7 +139,11 @@ const mocks = {
             assert.equal((await capacityCell.innerText()).trim(), occupational ? '16' : '14');
             assert.equal((await page.locator('[data-registro-capacity-average-key="201:102"]').innerText()).trim(), occupational ? '20' : '19');
             assert.equal((await page.locator('[data-registro-capacity-average-key="202:101"]').innerText()).trim(), '', 'Incomplete capacity grades remain empty');
-            for (const width of await page.locator('[data-registro-capacity-average-key]').evaluateAll(cells => cells.map(c => c.getBoundingClientRect().width))) assert(Math.abs(width - 35) < 0.2, 'Capacity averages measure 35px');
+            for (const width of await page.locator('[data-registro-capacity-average-key]').evaluateAll(cells => cells.map(c => c.getBoundingClientRect().width))) assert(Math.abs(width - (print ? 40 : 35)) < 0.2, 'Capacity averages measure 35px on screen and 40px in print');
+            if (print) {
+              const headings = await page.locator('.capacity-grade-header span').evaluateAll(labels => labels.map(e => ({ whiteSpace: getComputedStyle(e).whiteSpace, fits: e.scrollWidth <= e.clientWidth + 1, rects: (() => { const r = document.createRange(); r.selectNodeContents(e); return r.getClientRects().length; })() })));
+              assert(headings.every(h => h.whiteSpace === 'nowrap' && h.fits && h.rects === 1), 'Printed capacity headings remain on one line and fit their width');
+            }
             const capColor = await capacityCell.evaluate(e => getComputedStyle(e).backgroundColor);
             const unitColor = await unitCell.evaluate(e => getComputedStyle(e).backgroundColor);
             assert.equal(capColor, 'rgb(237, 244, 233)');
@@ -159,7 +164,10 @@ const mocks = {
       await page.locator('[data-registro-capacity-average-key="201:101"]').waitFor();
       await page.screenshot({ path: path.join(root, '.tmp/registro-capacity-averages.png'), fullPage: true });
       assert.deepEqual(errors, []);
-      console.log('Promedios por capacidad: opciones independientes, pantalla e impresion, anchos 35/40px, fondo claro, recalculo y navegacion correctos.');
+      await page.goto('http://127.0.0.1:3001/?unitAverages&capPrint&print');
+      await page.locator('[data-registro-capacity-average="101"]').waitFor();
+      await page.screenshot({ path: path.join(root, '.tmp/registro-capacity-print.png'), fullPage: true });
+      console.log('Promedios por capacidad: opciones independientes, se omiten unidades de una capacidad, impresion en una linea y anchos fijos correctos.');
       return;
     }
     if (process.argv.includes('--interface-only')) {
@@ -833,7 +841,7 @@ const mocks = {
         const averages = await page.locator('thead th').filter({ hasText: /^PROMEDIO UNIDAD$/ }).evaluateAll(cells => cells.map(cell => cell.getBoundingClientRect().width));
         const summaryWidths = await page.locator('thead th').filter({ hasText: /^(EFSRT\/PPP|Puntaje|Promedio General|Promedio)$/ }).evaluateAll(cells => cells.map(cell => cell.getBoundingClientRect().width));
         assert.equal(summaryWidths.length, occupational ? 2 : 3);
-        for (const summaryWidth of summaryWidths) assert(Math.abs(summaryWidth - 45) < 0.5, `Summary columns remain fixed at 45px: ${summaryWidth}`);
+        for (const [index, summaryWidth] of summaryWidths.entries()) assert(Math.abs(summaryWidth - (!occupational && index === 0 ? 45 : 40)) < 0.5, `EFSRT remains 45px; score and general average remain 40px: ${summaryWidth}`);
         const indicatorWidth = (await cell(202, 1400).locator('..').boundingBox()).width;
         assert(averages.length > 1, 'Unit averages are measured');
         for (const average of averages) {
@@ -903,7 +911,7 @@ const mocks = {
         assert(longCapacity.cellWidth > 2 * 44 + 40, 'A long capacity expands its own group even when its indicators are short');
       }
       const summaryWidths = await page.locator('thead th').filter({ hasText: /^(EFSRT\/PPP|Puntaje|Promedio General)$/ }).evaluateAll(cells => cells.map(cell => cell.getBoundingClientRect().width));
-      for (const summaryWidth of summaryWidths) assert(Math.abs(summaryWidth - 45) < 0.5, 'Final columns retain their fixed width');
+      for (const [index, summaryWidth] of summaryWidths.entries()) assert(Math.abs(summaryWidth - (index === 0 ? 45 : 40)) < 0.5, 'EFSRT remains 45px; final score and general average remain 40px');
     }
     const narrowWidths = independentWidths[0], wideWidths = independentWidths.at(-1);
     const added = wideWidths.map((width, index) => width - narrowWidths[index]);

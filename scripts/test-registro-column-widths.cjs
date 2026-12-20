@@ -47,3 +47,5 @@ for (const viewport of [650, 1400, 2400]) {
   assert(layout.indicatorWidths[21] + layout.indicatorWidths[22] + 35 >= 400, 'The capacity heading spans its indicators and average');
 }
 console.log('Anchos de registro: indicadores independientes, capacidad completa, espacio mínimo y reparto uniforme: correctos.');
+const mixed = calculate(capacities.map((c, index) => ({ ...c, showAverage: index === 0 })), measured, 1400, fixedWidth, 2, true);
+assert(Math.abs(mixed.tableWidth - fixedWidth - 2 * 40 - 35 - Object.values(mixed.indicatorWidths).reduce((a, b) => a + b, 0)) < 0.001, 'Only capacities in multi-capacity units reserve average columns');

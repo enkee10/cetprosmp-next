@@ -1,6 +1,7 @@
 export type RegistroCapacityColumns = {
   id: number;
   indicatorIds: number[];
+  showAverage?: boolean;
 };
 
 export type RegistroHeaderMeasurements = {
@@ -24,14 +25,14 @@ export function calculateRegistroColumnWidths(
 ) {
   const averageWidth = REGISTRO_UNIT_AVERAGE_WIDTH;
   const capacityAverageWidth = REGISTRO_CAPACITY_AVERAGE_WIDTH;
-  const capacityAverageTotal = showCapacityAverages ? capacities.length * capacityAverageWidth : 0;
+  const capacityAverageTotal = showCapacityAverages ? capacities.filter(capacity => capacity.showAverage !== false).length * capacityAverageWidth : 0;
   const indicatorIds = capacities.flatMap(capacity => capacity.indicatorIds);
   const fitCapacities = () => {
     const widths: Record<number, number> = {};
     for (const capacity of capacities) {
       for (const id of capacity.indicatorIds) widths[id] = Math.max(MIN_INDICATOR_WIDTH, measurements.indicators[id] ?? MIN_INDICATOR_WIDTH);
       const currentWidth = capacity.indicatorIds.reduce((sum, id) => sum + widths[id], 0)
-        + (showCapacityAverages ? capacityAverageWidth : 0);
+        + (showCapacityAverages && capacity.showAverage !== false ? capacityAverageWidth : 0);
       const deficit = Math.max(0, (measurements.capacities[capacity.id] ?? 0) - currentWidth);
       if (capacity.indicatorIds.length && deficit) {
         for (const id of capacity.indicatorIds) widths[id] += deficit / capacity.indicatorIds.length;

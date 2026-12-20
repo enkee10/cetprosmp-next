@@ -413,7 +413,7 @@ const buildPrintColumns = (registro: RegistroAuxiliar | null, showEfsrtPpp: bool
       for (const indicador of capacidad.indicadoresCapacidad || []) {
         columns.push({ key: `indicator-${indicador.id}`, widthMm: REGISTRO_PRINT_SIZES.minimumIndicatorMm, type: 'indicador', unidad, capacidad, indicador });
       }
-      if (showCapacityAverages) columns.push({ key: `capacidad-${capacidad.id}`, widthMm: REGISTRO_PRINT_SIZES.capacityAverageMm, type: 'capacidad', unidad, capacidad });
+      if (showCapacityAverages && unidad.capacidadesTerminales.length > 1) columns.push({ key: `capacidad-${capacidad.id}`, widthMm: REGISTRO_PRINT_SIZES.capacityAverageMm, type: 'capacidad', unidad, capacidad });
     }
     columns.push({ key: `unidad-${unidad.id}`, widthMm: REGISTRO_PRINT_SIZES.unitAverageMm, type: 'unidad', unidad, capacidad: null });
   }
@@ -421,6 +421,15 @@ const buildPrintColumns = (registro: RegistroAuxiliar | null, showEfsrtPpp: bool
   if (!isProgramaEstudio) columns.push({ key: 'puntaje', widthMm: REGISTRO_PRINT_SIZES.scoreMm, type: 'puntaje', unidad: null, capacidad: null });
   columns.push({ key: 'promedio-general', widthMm: REGISTRO_PRINT_SIZES.averageMm, type: 'promedio', unidad: null, capacidad: null });
   return columns;
+};
+
+const fitCapacityAverageLabel = (element: HTMLSpanElement | null) => {
+  if (!element) return;
+  element.style.fontSize = '';
+  if (element.clientWidth > 0 && element.scrollWidth > element.clientWidth) {
+    const fontSize = parseFloat(getComputedStyle(element).fontSize);
+    element.style.fontSize = `${fontSize * (element.clientWidth - 1) / element.scrollWidth}px`;
+  }
 };
 
 const groupConsecutive = <T,>(items: T[], getKey: (item: T) => string) => {
@@ -881,7 +890,7 @@ export default function RegistroAuxiliarPrintPage() {
                 height: page.indicatorHeightPx,
               } as CSSProperties}
             >
-              {column.type === 'capacidad' ? <span>PROMEDIO CAPACIDAD</span>
+              {column.type === 'capacidad' ? <span ref={element => fitCapacityAverageLabel(element)}>PROMEDIO CAPACIDAD</span>
                 : <span><strong>{indicatorCode(column.indicador, column.capacidad)}</strong>{' '}{column.indicador?.descripcion || column.indicador?.sigla}</span>}
             </th>
           ))}
@@ -1169,6 +1178,7 @@ export default function RegistroAuxiliarPrintPage() {
           '.summary-header, .total-cell': { background: '#c6e0b4' },
           '.unit-grade-header, .calculated-cell': { background: '#d9ead3' },
           '.capacity-grade-header, .capacity-calculated-cell': { background: REGISTRO_CAPACITY_AVERAGE_BACKGROUND },
+          '.capacity-grade-header span': { whiteSpace: 'nowrap', overflowWrap: 'normal', width: 'var(--indicator-text-width, 30mm)' },
           '.registro-print-table tbody td': {
             height: `${STUDENT_ROW_HEIGHT_PX}px`,
             paddingTop: '0.2mm',

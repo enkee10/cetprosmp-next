@@ -81,7 +81,7 @@ const withCapacityAverage = [...unit(1, 3)];
 withCapacityAverage.splice(3, 0, { key: 'c-1', widthMm: sizes.capacityAverageMm, type: 'capacidad', unidad: { id: 1 }, capacidad: { id: 1 } });
 for (const width of [160, 277]) {
   const fitted = build(withCapacityAverage, width, { indicators: { base: {}, extended: {} }, capacities: { base: {}, extended: {} } })[0];
-  assert.equal(fitted.columns.find(c => c.type === 'capacidad').widthMm / PRINT_PX_TO_MM, 35);
+  assert.equal(fitted.columns.find(c => c.type === 'capacidad').widthMm / PRINT_PX_TO_MM, 40);
   assert.equal(fitted.columns.find(c => c.type === 'unidad').widthMm / PRINT_PX_TO_MM, 40);
   assert.deepEqual(fitted.columns.map(c => c.key), withCapacityAverage.map(c => c.key));
 }

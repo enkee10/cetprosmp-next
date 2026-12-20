@@ -1,4 +1,4 @@
-import { REGISTRO_CAPACITY_AVERAGE_WIDTH, REGISTRO_UNIT_AVERAGE_WIDTH } from './registroColumnWidths';
+import { REGISTRO_UNIT_AVERAGE_WIDTH } from './registroColumnWidths';
 
 export const PRINT_PX_TO_MM = 25.4 / 96;
 export const REGISTRO_PRINT_SIZES = {
@@ -7,7 +7,7 @@ export const REGISTRO_PRINT_SIZES = {
   efsrtMm: 9,
   scoreMm: 10,
   averageMm: 9,
-  capacityAverageMm: REGISTRO_CAPACITY_AVERAGE_WIDTH * PRINT_PX_TO_MM,
+  capacityAverageMm: 40 * PRINT_PX_TO_MM,
   unitAverageMm: REGISTRO_UNIT_AVERAGE_WIDTH * PRINT_PX_TO_MM,
   minimumIndicatorMm: 7.5,
   unitHeightPx: 20,

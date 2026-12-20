@@ -1,3 +1,5 @@
+import { REGISTRO_CAPACITY_AVERAGE_WIDTH, REGISTRO_UNIT_AVERAGE_WIDTH } from './registroColumnWidths';
+
 export const PRINT_PX_TO_MM = 25.4 / 96;
 export const REGISTRO_PRINT_SIZES = {
   numberMm: 8,
@@ -5,6 +7,8 @@ export const REGISTRO_PRINT_SIZES = {
   efsrtMm: 9,
   scoreMm: 10,
   averageMm: 9,
+  capacityAverageMm: REGISTRO_CAPACITY_AVERAGE_WIDTH * PRINT_PX_TO_MM,
+  unitAverageMm: REGISTRO_UNIT_AVERAGE_WIDTH * PRINT_PX_TO_MM,
   minimumIndicatorMm: 7.5,
   unitHeightPx: 20,
   capacityHeightPx: 93,
@@ -15,7 +19,7 @@ export const REGISTRO_PRINT_SIZES = {
 export type RegistroPrintColumn = {
   key: string;
   widthMm: number;
-  type: 'indicador' | 'unidad' | 'efsrt' | 'puntaje' | 'promedio';
+  type: 'indicador' | 'capacidad' | 'unidad' | 'efsrt' | 'puntaje' | 'promedio';
   unidad: { id: number } | null;
   capacidad: { id: number } | null;
 };

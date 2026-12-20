@@ -95,6 +95,8 @@ const normalizeDraftSettings = (value: Partial<AppSettings> | null | undefined):
     registroAuxiliar: {
       mostrarBotonEditarEstudiantes: value?.registroAuxiliar?.mostrarBotonEditarEstudiantes !== false,
       permitirSemestresAnterioresDocentes: value?.registroAuxiliar?.permitirSemestresAnterioresDocentes !== false,
+      mostrarPromediosPorCapacidad: value?.registroAuxiliar?.mostrarPromediosPorCapacidad === true,
+      mostrarPromediosPorCapacidadImpresion: value?.registroAuxiliar?.mostrarPromediosPorCapacidadImpresion === true,
     },
     general: {
       ...defaultAppSettings.general,
@@ -635,6 +637,20 @@ export default function SettingsPage() {
               }))}
             />}
           />
+
+          {([
+            ['mostrarPromediosPorCapacidad', 'Mostrar promedios por capacidad'],
+            ['mostrarPromediosPorCapacidadImpresion', 'Mostrar promedios por capacidad en vista de impresión'],
+          ] as const).map(([key, label]) => (
+            <FormControlLabel key={key} label={label} control={<Switch
+              checked={safeDraft.registroAuxiliar[key]}
+              disabled={loading || saving || !canEditSettings}
+              onChange={(_, checked) => setDraft(current => ({
+                ...current,
+                registroAuxiliar: { ...current.registroAuxiliar, [key]: checked },
+              }))}
+            />} />
+          ))}
 
           <Box>
             <Typography variant="h6" component="h2" sx={{ mb: 1 }}>

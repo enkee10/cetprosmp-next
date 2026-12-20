@@ -24,6 +24,10 @@ const studentEditButtonKey = 'registroAuxiliar.mostrarBotonEditarEstudiantes';
 const handlers = load('functions/src/modules/settings/handlers.ts', {
   'firebase-functions/v1': { https: { onCall: handler => handler, HttpsError: class extends Error {} } },
   '../core/docenteSemester.js': {},
+  '../reportes/certificateEligibility.js': { CERTIFICATES_WITHOUT_EFSRT_KEY: 'general.mostrarCertificadosSinEfsrt' },
+  '../reportes/certificateSequence.js': {},
+  '../reportes/titleSequence.js': {},
+  '../../shared/appDateTime.js': {},
   '../../dataconnectOperations.js': { INSERT_APP_SETTING_MUTATION: 'insert', UPDATE_APP_SETTING_MUTATION: 'update' },
   '../core/dataConnectCore.js': { dataConnect: { executeGraphql: async (source, { variables } = {}) => {
     if (source.includes('ListAppSettingsManual')) return { data: { appSettings: [...stored.values()], semestres: [] } };
@@ -66,6 +70,12 @@ const handlers = load('functions/src/modules/settings/handlers.ts', {
   assert.equal(result.settings.programacionCurricular.mostrarRecursosEnSesiones, false);
   assert.equal(result.settings.registroAuxiliar.mostrarBotonEditarEstudiantes, true);
   assert.equal(normalizeSettings({}).registroAuxiliar.mostrarBotonEditarEstudiantes, true);
+  const capacityOptions = ['mostrarPromediosPorCapacidad', 'mostrarPromediosPorCapacidadImpresion'];
+  for (const key of capacityOptions) {
+    assert.equal(defaultAppSettings.registroAuxiliar[key], false);
+    assert.equal(result.settings.registroAuxiliar[key], false);
+    for (const legacy of [undefined, null, {}]) assert.equal(normalizeSettings(legacy).registroAuxiliar[key], false);
+  }
 
   for (const enabled of [false, true, false]) {
     const colorEnabled = !enabled;
@@ -89,6 +99,17 @@ const handlers = load('functions/src/modules/settings/handlers.ts', {
     assert.equal(normalizeSettings(reloaded.settings).programacionCurricular.mostrarRecursosEnSesiones, enabled, 'Resource visibility survives saving and reloading independently');
     assert.equal(normalizeSettings(reloaded.settings).registroAuxiliar.mostrarBotonEditarEstudiantes, enabled);
   }
+  for (const [screen, print] of [[false, false], [true, false], [false, true], [true, true]]) {
+    const values = { mostrarPromediosPorCapacidad: screen, mostrarPromediosPorCapacidadImpresion: print };
+    const saved = await handlers.saveAppSettings({ ...defaultAppSettings, registroAuxiliar: { ...defaultAppSettings.registroAuxiliar, mostrarBotonEditarEstudiantes: false, ...values } }, {});
+    const reloaded = normalizeSettings((await handlers.getAppSettings(undefined, {})).settings);
+    for (const key of capacityOptions) {
+      assert.equal(saved.settings.registroAuxiliar[key], values[key]);
+      assert.equal(reloaded.registroAuxiliar[key], values[key], 'Screen and print preferences persist independently');
+      assert.equal(stored.get(`registroAuxiliar.${key}`).boolValue, values[key]);
+      assert.equal(stored.get(`registroAuxiliar.${key}`).section, 'registroAuxiliar');
+    }
+  }
   permission = false;
   const before = writes;
   await assert.rejects(() => handlers.saveAppSettings(defaultAppSettings, {}), /permission-denied/);
@@ -101,5 +122,6 @@ const handlers = load('functions/src/modules/settings/handlers.ts', {
   assert.equal(result.settings.programacionCurricular.mostrarRecursosEnSesiones, false);
   assert.equal(result.settings.registroAuxiliar.mostrarBotonEditarEstudiantes, false, 'Legacy clients preserve the saved edit button preference');
   assert.equal(stored.get(studentEditButtonKey).boolValue, false);
+  for (const key of capacityOptions) assert.equal(result.settings.registroAuxiliar[key], true, 'Legacy clients preserve both capacity-average preferences');
   console.log('Passed: curricular settings and student edit button defaults, independent save/reload, legacy settings and edit permission checks.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

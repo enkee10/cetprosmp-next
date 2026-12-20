@@ -16,6 +16,7 @@ import { formatDateOnly } from '@/lib/dateOnly';
 import { nombreGrupoDocumento, nombreTurnoDocumento } from '@/lib/turnoDocumento';
 import { useRegistroPrintLayout } from '@/hooks/useRegistroPrintLayout';
 import { PRINT_PX_TO_MM, REGISTRO_PRINT_SIZES, type RegistroPrintPage } from '@/lib/registroPrintLayout';
+import { REGISTRO_CAPACITY_AVERAGE_BACKGROUND } from '@/lib/registroColumnWidths';
 import PrintDocumentViewer, {
   cmToMm,
   getA4PageSizeMm,
@@ -193,7 +194,7 @@ type RegistroAuxiliar = {
 type PrintColumn = {
   key: string;
   widthMm: number;
-  type: 'indicador' | 'unidad' | 'efsrt' | 'puntaje' | 'promedio';
+  type: 'indicador' | 'capacidad' | 'unidad' | 'efsrt' | 'puntaje' | 'promedio';
   unidad: Unidad | null;
   capacidad: Capacidad | null;
   indicador?: Indicador | null;
@@ -405,15 +406,16 @@ const printCapacityLabel = (column: PrintColumn) => ({
   text: column.capacidad?.descripcion || '',
 });
 
-const buildPrintColumns = (registro: RegistroAuxiliar | null, showEfsrtPpp: boolean, isProgramaEstudio: boolean) => {
+const buildPrintColumns = (registro: RegistroAuxiliar | null, showEfsrtPpp: boolean, isProgramaEstudio: boolean, showCapacityAverages = false) => {
   const columns: PrintColumn[] = [];
   for (const unidad of registro?.estructura || []) {
     for (const capacidad of unidad.capacidadesTerminales || []) {
       for (const indicador of capacidad.indicadoresCapacidad || []) {
         columns.push({ key: `indicator-${indicador.id}`, widthMm: REGISTRO_PRINT_SIZES.minimumIndicatorMm, type: 'indicador', unidad, capacidad, indicador });
       }
+      if (showCapacityAverages) columns.push({ key: `capacidad-${capacidad.id}`, widthMm: REGISTRO_PRINT_SIZES.capacityAverageMm, type: 'capacidad', unidad, capacidad });
     }
-    columns.push({ key: `unidad-${unidad.id}`, widthMm: REGISTRO_PRINT_SIZES.averageMm, type: 'unidad', unidad, capacidad: null });
+    columns.push({ key: `unidad-${unidad.id}`, widthMm: REGISTRO_PRINT_SIZES.unitAverageMm, type: 'unidad', unidad, capacidad: null });
   }
   if (showEfsrtPpp) columns.push({ key: 'efsrt-ppp', widthMm: REGISTRO_PRINT_SIZES.efsrtMm, type: 'efsrt', unidad: null, capacidad: null });
   if (!isProgramaEstudio) columns.push({ key: 'puntaje', widthMm: REGISTRO_PRINT_SIZES.scoreMm, type: 'puntaje', unidad: null, capacidad: null });
@@ -635,7 +637,8 @@ export default function RegistroAuxiliarPrintPage() {
   const usesOcupacionalRules = useMemo(() => usesOpcionOcupacionalRulesRegistro(registro), [registro]);
   const isProgramaEstudio = useMemo(() => isProgramaEstudioRegistro(registro), [registro]);
   const showEfsrtPpp = !usesOcupacionalRules;
-  const basePrintColumns = useMemo(() => buildPrintColumns(registro, showEfsrtPpp, isProgramaEstudio), [isProgramaEstudio, registro, showEfsrtPpp]);
+  const showCapacityAverages = settings.registroAuxiliar?.mostrarPromediosPorCapacidadImpresion === true;
+  const basePrintColumns = useMemo(() => buildPrintColumns(registro, showEfsrtPpp, isProgramaEstudio, showCapacityAverages), [isProgramaEstudio, registro, showEfsrtPpp, showCapacityAverages]);
   const pages = useRegistroPrintLayout(basePrintColumns, contentWidthMm, printIndicatorLabel, printCapacityLabel, usesOcupacionalRules ? 1 : 2);
   const [measuredPageHeights, setMeasuredPageHeights] = useState<Record<number, { info: number; header: number; row: number }>>({});
 
@@ -869,15 +872,17 @@ export default function RegistroAuxiliarPrintPage() {
           ])}
         </tr>
         <tr>
-          {page.columns.filter((column) => column.type === 'indicador').map((column) => (
+          {page.columns.filter((column) => column.type === 'indicador' || column.type === 'capacidad').map((column) => (
             <th
               key={`leaf-${column.key}`}
-              className="indicator-header"
+              data-registro-capacity-average={column.type === 'capacidad' ? column.capacidad?.id : undefined}
+              className={column.type === 'capacidad' ? 'capacity-grade-header vertical-header' : 'indicator-header'}
               style={{
                 height: page.indicatorHeightPx,
               } as CSSProperties}
             >
-              <span><strong>{indicatorCode(column.indicador, column.capacidad)}</strong>{' '}{column.indicador?.descripcion || column.indicador?.sigla}</span>
+              {column.type === 'capacidad' ? <span>PROMEDIO CAPACIDAD</span>
+                : <span><strong>{indicatorCode(column.indicador, column.capacidad)}</strong>{' '}{column.indicador?.descripcion || column.indicador?.sigla}</span>}
             </th>
           ))}
         </tr>
@@ -886,6 +891,10 @@ export default function RegistroAuxiliarPrintPage() {
   };
 
   const renderStudentCell = (student: Estudiante, column: PrintColumn) => {
+    if (column.type === 'capacidad' && column.capacidad) {
+      const value = getCapacidadAverage(student.matriculaId, column.capacidad);
+      return <td key={`${student.id}-${column.key}`} data-registro-capacity-average-key={`${student.matriculaId}:${column.capacidad.id}`} className="grade-cell capacity-calculated-cell" style={{ color: gradeColor(value) }}>{displayGrade(value)}</td>;
+    }
     if (column.type === 'indicador' && column.indicador) {
       const value = getNotaValue(student.matriculaId, column.indicador.id);
       return <td key={`${student.id}-${column.key}`} className="grade-cell" style={{ color: gradeColor(value) }}>{displayGrade(value)}</td>;
@@ -1159,6 +1168,7 @@ export default function RegistroAuxiliarPrintPage() {
           },
           '.summary-header, .total-cell': { background: '#c6e0b4' },
           '.unit-grade-header, .calculated-cell': { background: '#d9ead3' },
+          '.capacity-grade-header, .capacity-calculated-cell': { background: REGISTRO_CAPACITY_AVERAGE_BACKGROUND },
           '.registro-print-table tbody td': {
             height: `${STUDENT_ROW_HEIGHT_PX}px`,
             paddingTop: '0.2mm',

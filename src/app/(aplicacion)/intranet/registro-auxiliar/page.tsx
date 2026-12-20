@@ -45,6 +45,7 @@ import { useCurrentSemestreFilter } from '@/hooks/useCurrentSemestreFilter';
 import { useAppSettings } from '@/hooks/useAppSettings';
 import { useRegistroGradeQueue } from '@/hooks/useRegistroGradeQueue';
 import { useRegistroColumnWidths } from '@/hooks/useRegistroColumnWidths';
+import { REGISTRO_CAPACITY_AVERAGE_BACKGROUND } from '@/lib/registroColumnWidths';
 import { gradeChangeKey, type GradeChange } from '@/lib/registroGradeQueue';
 import { RegistroGradeHistory } from '@/lib/registroGradeHistory';
 import { repeatRegistroFill, type RegistroFillRange } from '@/lib/registroFill';
@@ -823,25 +824,27 @@ export default function RegistroAuxiliarPage() {
   const isProgramaEstudio = useMemo(() => isProgramaEstudioRegistro(registro), [registro]);
   const tipoCarreraRegistroLabel = useMemo(() => getTipoCarreraRegistroLabel(registro), [registro]);
   const showEfsrtPpp = !usesOcupacionalRules;
+  const showCapacityAverages = settings.registroAuxiliar?.mostrarPromediosPorCapacidad === true;
   const editableGridColumns = useMemo(() => {
     const columns: EditableGridColumn[] = [];
     let col = 3;
     for (const unit of visibleUnits) {
       for (const capacity of unit.capacidadesTerminales) {
         for (const indicator of capacity.indicadoresCapacidad) columns.push({ index: columns.length, col: col++, indicadorId: indicator.id });
+        if (showCapacityAverages) col += 1;
       }
       col += 1;
     }
     if (showEfsrtPpp) columns.push({ index: columns.length, col });
     return columns;
-  }, [showEfsrtPpp, visibleUnits]);
+  }, [showEfsrtPpp, visibleUnits, showCapacityAverages]);
   const editableColumnCount = editableGridColumns.length;
   const fixedColumnWidth = 34 + 105 + 275 + SUMMARY_COLUMN_WIDTH * (showEfsrtPpp ? 3 : 2) + 1;
   const visibleCapacityColumns = useMemo(() => visibleUnits.flatMap(unit => unit.capacidadesTerminales.map(capacity => ({
     id: capacity.id,
     indicatorIds: capacity.indicadoresCapacidad.map(indicator => indicator.id),
   }))), [visibleUnits]);
-  const columnLayout = useRegistroColumnWidths(registroHeaderRef, visibleCapacityColumns, registroViewportWidth, fixedColumnWidth, visibleUnits.length);
+  const columnLayout = useRegistroColumnWidths(registroHeaderRef, visibleCapacityColumns, registroViewportWidth, fixedColumnWidth, visibleUnits.length, showCapacityAverages);
 
   const scrollVisibleCellIntoView = useCallback((element: HTMLElement) => {
     const container = registroScrollRef.current;
@@ -1185,6 +1188,10 @@ export default function RegistroAuxiliarPage() {
             getValue: (student) => displayGrade(getNotaValue(student.matriculaId, indicador.id)),
           });
         }
+        if (showCapacityAverages) columns.push({
+          key: `capacidad-${capacidad.id}`,
+          getValue: (student) => displayGrade(getCapacidadAverage(student.matriculaId, capacidad)),
+        });
       }
       columns.push({
         key: `unidad-${unidad.id}`,
@@ -1216,6 +1223,8 @@ export default function RegistroAuxiliarPage() {
     getModuloPuntaje,
     getNotaValue,
     showEfsrtPpp,
+    getCapacidadAverage,
+    showCapacityAverages,
   ]);
 
   const selectableColumns = useMemo(() => buildSelectableColumns(visibleUnits), [buildSelectableColumns, visibleUnits]);
@@ -1235,7 +1244,7 @@ export default function RegistroAuxiliarPage() {
     for (const unidad of visibleUnits) {
       const unitStart = col;
       for (const capacidad of unidad.capacidadesTerminales || []) {
-        const colSpan = capacidad.indicadoresCapacidad.length;
+        const colSpan = capacidad.indicadoresCapacidad.length + (showCapacityAverages ? 1 : 0);
         capacidades.set(capacidad.id, { col, colSpan });
         col += colSpan;
       }
@@ -1243,7 +1252,7 @@ export default function RegistroAuxiliarPage() {
       unidades.set(unidad.id, { col: unitStart, colSpan: col - unitStart });
     }
     return { unidades, capacidades };
-  }, [visibleUnits]);
+  }, [visibleUnits, showCapacityAverages]);
 
   const selectionBounds = useMemo(() => {
     if (!cellSelection) return null;
@@ -2396,7 +2405,10 @@ export default function RegistroAuxiliarPage() {
                   <col style={{ width: 105 }} />
                   <col style={{ width: 275 }} />
                   {visibleUnits.flatMap(unit => [
-                    ...unit.capacidadesTerminales.flatMap(capacity => capacity.indicadoresCapacidad.map(indicator => <col key={`indicator-${indicator.id}`} style={{ width: columnLayout.indicatorWidths[indicator.id] }} />)),
+                    ...unit.capacidadesTerminales.flatMap(capacity => [
+                      ...capacity.indicadoresCapacidad.map(indicator => <col key={`indicator-${indicator.id}`} style={{ width: columnLayout.indicatorWidths[indicator.id] }} />),
+                      ...(showCapacityAverages ? [<col key={`average-capacity-${capacity.id}`} style={{ width: columnLayout.capacityAverageWidth }} />] : []),
+                    ]),
                     <col key={`average-unit-${unit.id}`} style={{ width: columnLayout.averageWidth }} />,
                   ])}
                   {showEfsrtPpp && <col style={{ width: SUMMARY_COLUMN_WIDTH }} />}
@@ -2528,13 +2540,13 @@ export default function RegistroAuxiliarPage() {
                   </Box>
                   <Box component="tr">
                     {visibleUnits.flatMap((unidad) =>
-                      [...unidad.capacidadesTerminales.filter(capacidad => capacidad.indicadoresCapacidad.length > 0).map((capacidad) => {
+                      [...unidad.capacidadesTerminales.filter(capacidad => capacidad.indicadoresCapacidad.length > 0 || showCapacityAverages).map((capacidad) => {
                         const span = headerSpans.capacidades.get(capacidad.id) ?? { col: -1, colSpan: 1 };
                         return (
                           <Box
                             key={capacidad.id}
                             component="th"
-                            colSpan={capacidad.indicadoresCapacidad.length}
+                            colSpan={span.colSpan}
                             {...selectableCellProps(TABLE_HEADER_ROW_START + 1, span.col, 1, span.colSpan)}
                             sx={{ ...cellBaseSx, ...selectableCellSx(TABLE_HEADER_ROW_START + 1, span.col, 1, span.colSpan), bgcolor: '#fff', height: 64, verticalAlign: 'middle', p: 0 }}
                           >
@@ -2581,6 +2593,15 @@ export default function RegistroAuxiliarPage() {
                             </Box>
                           );
                         }),
+                        ...(showCapacityAverages ? [(() => {
+                          const col = selectableColumnIndexByKey.get(`capacidad-${capacidad.id}`) ?? -1;
+                          return <Box key={`capacity-average-${capacidad.id}`} component="th"
+                            data-registro-capacity-average={capacidad.id}
+                            {...selectableCellProps(TABLE_HEADER_ROW_START + 2, col)}
+                            sx={{ ...cellBaseSx, ...selectableCellSx(TABLE_HEADER_ROW_START + 2, col), bgcolor: REGISTRO_CAPACITY_AVERAGE_BACKGROUND, writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}>
+                            PROMEDIO CAPACIDAD
+                          </Box>;
+                        })()] : []),
                       ]),
                     )}
                   </Box>
@@ -2778,6 +2799,16 @@ export default function RegistroAuxiliarPage() {
                               </Box>
                             );
                           }),
+                          ...(showCapacityAverages ? [(() => {
+                            const col = selectableColumnIndexByKey.get(`capacidad-${capacidad.id}`) ?? -1;
+                            const value = getCapacidadAverage(student.matriculaId, capacidad);
+                            return <Box component="td" key={`avg-capacity-${student.matriculaId}-${capacidad.id}`}
+                              data-registro-capacity-average-key={`${student.matriculaId}:${capacidad.id}`}
+                              {...selectableCellProps(tableRowIndex, col)}
+                              sx={{ ...cellBaseSx, ...selectableCellSx(tableRowIndex, col), bgcolor: REGISTRO_CAPACITY_AVERAGE_BACKGROUND, color: gradeColor(value), textAlign: 'center', fontWeight: 800 }}>
+                              {displayGrade(value)}
+                            </Box>;
+                          })()] : []),
                         ]),
                           (() => {
                             const selectableColIndex = selectableColumnIndexByKey.get(`unidad-${unidad.id}`) ?? -1;

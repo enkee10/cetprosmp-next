@@ -2,13 +2,17 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const ts = require('typescript');
 const mod = { exports: {} };
-new Function('exports', ts.transpileModule(fs.readFileSync('src/lib/registroPrintLayout.ts', 'utf8'), {
+const widths = { exports: {} };
+new Function('exports', ts.transpileModule(fs.readFileSync('src/lib/registroColumnWidths.ts', 'utf8'), {
   compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
-}).outputText)(mod.exports);
+}).outputText)(widths.exports);
+new Function('exports', 'require', ts.transpileModule(fs.readFileSync('src/lib/registroPrintLayout.ts', 'utf8'), {
+  compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
+}).outputText)(mod.exports, name => { assert.equal(name, './registroColumnWidths'); return widths.exports; });
 const { buildRegistroPrintPages: build, REGISTRO_PRINT_SIZES: sizes, PRINT_PX_TO_MM } = mod.exports;
 const unit = (id, count = 1) => [
   ...Array.from({ length: count }, (_, index) => ({ key: `i-${id}-${index}`, widthMm: sizes.minimumIndicatorMm, type: 'indicador', unidad: { id }, capacidad: { id } })),
-  { key: `u-${id}`, widthMm: sizes.averageMm, type: 'unidad', unidad: { id }, capacidad: null },
+  { key: `u-${id}`, widthMm: sizes.unitAverageMm, type: 'unidad', unidad: { id }, capacidad: null },
 ];
 const summary = { key: 'general', widthMm: sizes.averageMm, type: 'promedio', unidad: null, capacidad: null };
 const measurements = (baseIndicator, extendedIndicator, baseCapacity, extendedCapacity) => ({
@@ -72,7 +76,15 @@ const occupationalPages = build([...columns, summary], 280, splitMeasurements, 1
 assert.equal(occupationalPages.length, 1, 'Occupational programs always use a single horizontal page');
 assert.deepEqual(occupationalPages[0].columns.map(column => column.key), [...columns, summary].map(column => column.key), 'The single-page exception keeps every unit and grade column');
 assert.deepEqual(pages.flatMap(page => page.columns.map(column => column.key)), [...columns, summary].map(column => column.key));
-for (const page of pages) for (const column of page.columns.filter(column => column.type !== 'indicador')) assert.equal(column.widthMm, 9, 'Unit and general averages are always fixed at 9mm');
+for (const page of pages) for (const column of page.columns.filter(column => column.type !== 'indicador')) assert.equal(column.widthMm, column.type === 'unidad' ? sizes.unitAverageMm : sizes.averageMm, 'Calculated column widths remain fixed');
+const withCapacityAverage = [...unit(1, 3)];
+withCapacityAverage.splice(3, 0, { key: 'c-1', widthMm: sizes.capacityAverageMm, type: 'capacidad', unidad: { id: 1 }, capacidad: { id: 1 } });
+for (const width of [160, 277]) {
+  const fitted = build(withCapacityAverage, width, { indicators: { base: {}, extended: {} }, capacities: { base: {}, extended: {} } })[0];
+  assert.equal(fitted.columns.find(c => c.type === 'capacidad').widthMm / PRINT_PX_TO_MM, 35);
+  assert.equal(fitted.columns.find(c => c.type === 'unidad').widthMm / PRINT_PX_TO_MM, 40);
+  assert.deepEqual(fitted.columns.map(c => c.key), withCapacityAverage.map(c => c.key));
+}
 assert.equal(sizes.efsrtMm, 9);
 for (const printableWidth of [160, 190, 277]) {
   const denseColumns = [...unit(1, 25), { key: 'efsrt', widthMm: sizes.efsrtMm, type: 'efsrt', unidad: null, capacidad: null }, summary];

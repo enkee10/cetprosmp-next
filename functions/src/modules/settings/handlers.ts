@@ -60,6 +60,8 @@ const CURRICULAR_SESSION_RESOURCES_KEY =
 const SHOW_REGISTRO_STUDENT_EDIT_BUTTON_KEY =
   "registroAuxiliar.mostrarBotonEditarEstudiantes";
 export const REGISTRO_AUXILIAR_HISTORICO_KEY = "registroAuxiliar.permitirSemestresAnterioresDocentes";
+const REGISTRO_CAPACITY_AVERAGES_KEY = "registroAuxiliar.mostrarPromediosPorCapacidad";
+const REGISTRO_PRINT_CAPACITY_AVERAGES_KEY = "registroAuxiliar.mostrarPromediosPorCapacidadImpresion";
 
 const DEFAULT_SETTINGS = {
   programacionCurricular: {
@@ -70,6 +72,8 @@ const DEFAULT_SETTINGS = {
   registroAuxiliar: {
     mostrarBotonEditarEstudiantes: true,
     permitirSemestresAnterioresDocentes: true,
+    mostrarPromediosPorCapacidad: false,
+    mostrarPromediosPorCapacidadImpresion: false,
   },
   general: {
     poderOcultarProgramacionOpcionesOcupacionales: false,
@@ -147,6 +151,18 @@ const SETTING_DEFINITIONS: Record<string, SettingDefinition> = {
     label: "Mostrar botón editar en estudiantes",
     valueType: "boolean",
     defaultValue: true,
+  },
+  [REGISTRO_CAPACITY_AVERAGES_KEY]: {
+    section: "registroAuxiliar",
+    label: "Mostrar promedios por capacidad",
+    valueType: "boolean",
+    defaultValue: false,
+  },
+  [REGISTRO_PRINT_CAPACITY_AVERAGES_KEY]: {
+    section: "registroAuxiliar",
+    label: "Mostrar promedios por capacidad en vista de impresión",
+    valueType: "boolean",
+    defaultValue: false,
   },
   [REGISTRO_AUXILIAR_HISTORICO_KEY]: {
     section: "registroAuxiliar",
@@ -407,6 +423,8 @@ function buildSettingsResponse(items: DataConnectAppSetting[]) {
     if (item.settingKey === REGISTRO_AUXILIAR_HISTORICO_KEY) {
       settings.registroAuxiliar.permitirSemestresAnterioresDocentes = item.boolValue !== false;
     }
+    if (item.settingKey === REGISTRO_CAPACITY_AVERAGES_KEY) settings.registroAuxiliar.mostrarPromediosPorCapacidad = item.boolValue === true;
+    if (item.settingKey === REGISTRO_PRINT_CAPACITY_AVERAGES_KEY) settings.registroAuxiliar.mostrarPromediosPorCapacidadImpresion = item.boolValue === true;
     if (item.settingKey === HIDE_OCCUPATIONAL_CURRICULUM_KEY) settings.general.poderOcultarProgramacionOpcionesOcupacionales = item.boolValue === true;
     if (item.settingKey === CERTIFICATES_WITHOUT_EFSRT_KEY) {
       settings.general.mostrarCertificadosSinEfsrt = item.boolValue === true;
@@ -673,6 +691,8 @@ export const saveAppSettings = https.onCall(async (data, context) => {
   const mostrarRecursosEnSesiones = programacionCurricular?.mostrarRecursosEnSesiones === true;
   const showStudentEditButton = data?.registroAuxiliar?.mostrarBotonEditarEstudiantes;
   const guardarHistorialDocente = data?.registroAuxiliar?.permitirSemestresAnterioresDocentes;
+  const capacityAverages = data?.registroAuxiliar?.mostrarPromediosPorCapacidad;
+  const printCapacityAverages = data?.registroAuxiliar?.mostrarPromediosPorCapacidadImpresion;
   const general = data?.general as Record<string, unknown> | undefined;
   const formularioMatricula = data?.formularioMatricula as Record<string, unknown> | undefined;
   const visualizaciones = data?.visualizaciones as Record<string, unknown> | undefined;
@@ -819,6 +839,13 @@ export const saveAppSettings = https.onCall(async (data, context) => {
       ? guardarHistorialDocente
       : (await getSettingByKey(REGISTRO_AUXILIAR_HISTORICO_KEY))?.boolValue !== false;
 
+    if (typeof capacityAverages === "boolean") await upsertSetting(REGISTRO_CAPACITY_AVERAGES_KEY, capacityAverages);
+    if (typeof printCapacityAverages === "boolean") await upsertSetting(REGISTRO_PRINT_CAPACITY_AVERAGES_KEY, printCapacityAverages);
+    const mostrarPromediosPorCapacidad = typeof capacityAverages === "boolean"
+      ? capacityAverages : (await getSettingByKey(REGISTRO_CAPACITY_AVERAGES_KEY))?.boolValue === true;
+    const mostrarPromediosPorCapacidadImpresion = typeof printCapacityAverages === "boolean"
+      ? printCapacityAverages : (await getSettingByKey(REGISTRO_PRINT_CAPACITY_AVERAGES_KEY))?.boolValue === true;
+
     return {
       settings: {
         programacionCurricular: {
@@ -829,6 +856,8 @@ export const saveAppSettings = https.onCall(async (data, context) => {
         registroAuxiliar: {
           mostrarBotonEditarEstudiantes,
           permitirSemestresAnterioresDocentes,
+          mostrarPromediosPorCapacidad,
+          mostrarPromediosPorCapacidadImpresion,
         },
         general: {
           poderOcultarProgramacionOpcionesOcupacionales,

@@ -19,7 +19,7 @@ assert.equal(narrow.averageWidth, 40, 'Average stays narrow while content requir
 assert(narrow.tableWidth > 650, 'Long content scrolls instead of being clipped');
 const wide = calculate(capacities, measured, 2400, fixedWidth);
 assert.equal(wide.tableWidth, 2400);
-assert(wide.averageWidth >= 40 && wide.averageWidth <= 70);
+assert.equal(wide.averageWidth, 40, 'Unit averages retain 40px even on a wide screen');
 assert(Math.abs(wide.indicatorWidths[12] - wide.indicatorWidths[11] - 36) < 0.001);
 assert(Math.abs(wide.indicatorWidths[13] - wide.indicatorWidths[12] - 60) < 0.001, 'Sharing spare space preserves the differences required by each label');
 const oneUnit = calculate(capacities, measured, 650, fixedWidth, 1);
@@ -37,6 +37,13 @@ for (const columns of [[], [{ id: 1, indicatorIds: [] }]]) {
   const layout = calculate(columns, { indicators: {}, capacities: {} }, 2000, fixedWidth);
   assert(Number.isFinite(layout.tableWidth));
   assert(Number.isFinite(layout.averageWidth));
-  assert.equal(layout.tableWidth, fixedWidth + columns.length * 70, 'An empty page does not stretch fixed summary columns');
+  assert.equal(layout.tableWidth, fixedWidth + columns.length * 40, 'An empty page does not stretch fixed summary columns');
+}
+for (const viewport of [650, 1400, 2400]) {
+  const layout = calculate(capacities, measured, viewport, fixedWidth, 1, true);
+  assert.equal(layout.capacityAverageWidth, 35);
+  assert.equal(layout.averageWidth, 40);
+  assert(Math.abs(layout.tableWidth - fixedWidth - 40 - 2 * 35 - Object.values(layout.indicatorWidths).reduce((a, b) => a + b, 0)) < 0.001);
+  assert(layout.indicatorWidths[21] + layout.indicatorWidths[22] + 35 >= 400, 'The capacity heading spans its indicators and average');
 }
 console.log('Anchos de registro: indicadores independientes, capacidad completa, espacio mínimo y reparto uniforme: correctos.');

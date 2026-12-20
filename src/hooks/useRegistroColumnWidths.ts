@@ -58,6 +58,7 @@ export function useRegistroColumnWidths(
   viewportWidth: number,
   fixedWidth: number,
   averageColumnCount = capacities.length,
+  showCapacityAverages = false,
 ) {
   const [measurements, setMeasurements] = useState<RegistroHeaderMeasurements>({ indicators: {}, capacities: {} });
   useLayoutEffect(() => {
@@ -77,9 +78,9 @@ export function useRegistroColumnWidths(
       active = false;
       fonts.removeEventListener('loadingdone', measure);
     };
-  }, [capacities, headerRef]);
+  }, [capacities, headerRef, showCapacityAverages]);
   return useMemo(
-    () => calculateRegistroColumnWidths(capacities, measurements, viewportWidth, fixedWidth, averageColumnCount),
-    [capacities, measurements, viewportWidth, fixedWidth, averageColumnCount],
+    () => calculateRegistroColumnWidths(capacities, measurements, viewportWidth, fixedWidth, averageColumnCount, showCapacityAverages),
+    [capacities, measurements, viewportWidth, fixedWidth, averageColumnCount, showCapacityAverages],
   );
 }

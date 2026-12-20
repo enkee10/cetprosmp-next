@@ -68,7 +68,7 @@ const mocks = {
       {id:1,titulo:'2026-2',inicio:location.search.includes('finalizado')?'1999-08-10':'2026-08-10',fin:location.search.includes('finalizado')||location.search.includes('receso')?'2000-01-01':'2026-12-23'},
       {id:3,titulo:'2027-1',inicio:location.search.includes('finalizado')?'2000-01-02':'2027-03-01'}
     ],semestreActualId:1},
-    registroAuxiliar:{...defaultAppSettings.registroAuxiliar,permitirSemestresAnterioresDocentes:!location.search.includes('limitado')}
+    registroAuxiliar:{...defaultAppSettings.registroAuxiliar,permitirSemestresAnterioresDocentes:!location.search.includes('limitado'),mostrarPromediosPorCapacidad:location.search.includes('capScreen'),mostrarPromediosPorCapacidadImpresion:location.search.includes('capPrint')}
   };export const useAppSettings=()=>({settings});`,
   '@/lib/matriculasListCache': `export const invalidateMatriculaLists=()=>{};`,
   'next/navigation': `import {useSyncExternalStore} from 'react';
@@ -119,6 +119,49 @@ const mocks = {
     const cell = (student, indicator) => page.locator(`[data-nota-key="${student}:${indicator}"]`);
     const resolveSave = async index => page.evaluate(index => { const request = window.requests[index]; request.resolve({ saved: request.input.notas.length, efsrtPppSaved: request.input.efsrtPppPromedios.length }); }, index);
     const noReload = async () => assert.equal(await page.evaluate(() => window.calls.filter(call => call.name === 'getRegistroAuxiliar').length), 1);
+    if (process.argv.includes('--capacity-averages-only')) {
+      await page.addInitScript(() => { localStorage.clear(); sessionStorage.clear(); });
+      for (const occupational of [false, true]) for (const print of [false, true]) {
+        for (const [screenEnabled, printEnabled] of [[false, false], [true, false], [false, true], [true, true]]) {
+          const query = ['unitAverages', occupational ? 'occupational' : '', print ? 'print' : '', screenEnabled ? 'capScreen' : '', printEnabled ? 'capPrint' : ''].filter(Boolean).join('&');
+          await page.goto(`http://127.0.0.1:3001/?${query}`);
+          await page.locator('[data-registro-unit-average-key="201:1"]').waitFor();
+          await page.evaluate(async () => { await document.fonts.ready; await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); });
+          const visible = print ? printEnabled : screenEnabled;
+          assert.equal(await page.locator('[data-registro-capacity-average]').count(), visible ? 3 : 0, 'Each environment obeys only its own preference');
+          assert.equal(await page.locator('[data-registro-capacity-average-key]').count(), visible ? 9 : 0);
+          const unitCell = page.locator('[data-registro-unit-average-key="201:1"]');
+          assert.equal((await unitCell.innerText()).trim(), occupational ? '18' : '17', 'Existing unit calculations stay unchanged');
+          assert(Math.abs((await unitCell.boundingBox()).width - 40) < 0.2, 'Unit averages measure 40px');
+          if (visible) {
+            const capacityCell = page.locator('[data-registro-capacity-average-key="201:101"]');
+            assert.equal((await capacityCell.innerText()).trim(), occupational ? '16' : '14');
+            assert.equal((await page.locator('[data-registro-capacity-average-key="201:102"]').innerText()).trim(), occupational ? '20' : '19');
+            assert.equal((await page.locator('[data-registro-capacity-average-key="202:101"]').innerText()).trim(), '', 'Incomplete capacity grades remain empty');
+            for (const width of await page.locator('[data-registro-capacity-average-key]').evaluateAll(cells => cells.map(c => c.getBoundingClientRect().width))) assert(Math.abs(width - 35) < 0.2, 'Capacity averages measure 35px');
+            const capColor = await capacityCell.evaluate(e => getComputedStyle(e).backgroundColor);
+            const unitColor = await unitCell.evaluate(e => getComputedStyle(e).backgroundColor);
+            assert.equal(capColor, 'rgb(237, 244, 233)');
+            assert.equal(unitColor, 'rgb(217, 234, 211)');
+            assert.equal(await capacityCell.locator('input').count(), 0, 'Computed capacity averages are read only');
+            if (!print && !occupational) {
+              await cell(201, 501).fill('18');
+              assert.equal((await capacityCell.innerText()).trim(), '16', 'Editing a grade immediately updates the capacity average');
+              assert.equal((await unitCell.innerText()).trim(), '18');
+              await cell(201, 503).focus();
+              await page.keyboard.press('ArrowRight');
+              assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-nota-key')), '201:504', 'Keyboard navigation skips computed average columns');
+            }
+          }
+        }
+      }
+      await page.goto('http://127.0.0.1:3001/?unitAverages&capScreen');
+      await page.locator('[data-registro-capacity-average-key="201:101"]').waitFor();
+      await page.screenshot({ path: path.join(root, '.tmp/registro-capacity-averages.png'), fullPage: true });
+      assert.deepEqual(errors, []);
+      console.log('Promedios por capacidad: opciones independientes, pantalla e impresion, anchos 35/40px, fondo claro, recalculo y navegacion correctos.');
+      return;
+    }
     if (process.argv.includes('--interface-only')) {
       const title = page.getByRole('heading', { level: 1, name: 'Registro Auxiliar de Evaluación', exact: true });
       for (const width of [390, 700, 1000, 1500]) {
@@ -794,12 +837,12 @@ const mocks = {
         const indicatorWidth = (await cell(202, 1400).locator('..').boundingBox()).width;
         assert(averages.length > 1, 'Unit averages are measured');
         for (const average of averages) {
-          assert(average >= 39.5 && average <= 70.5, `Average width must remain between 40 and 70px: ${average}`);
+          assert(Math.abs(average - 40) < 0.2, `Unit average width remains 40px: ${average}`);
           assert(average < indicatorWidth, `Averages stay narrower than indicators: ${average} < ${indicatorWidth}`);
         }
         averageWidths.push(averages[0]);
       }
-      assert(averageWidths[0] < averageWidths.at(-1), 'Average width grows with available space');
+      assert(averageWidths.every(width => Math.abs(width - 40) < 0.2), 'Unit averages remain fixed across viewport sizes');
       await page.keyboard.press('ArrowLeft');
       await page.waitForFunction(() => document.activeElement?.getAttribute('data-nota-key') === '202:1102');
       assert.equal(await cell(202, 1102).inputValue(), '17', 'Changing pages preserves a grade while its save is pending');
@@ -976,7 +1019,7 @@ const mocks = {
           capacityHeight: parseFloat(getComputedStyle(page).getPropertyValue('--capacity-header-height')),
           indicatorHeight: table.querySelector('.indicator-header').getBoundingClientRect().height,
           widths: columns.map(column => column.getBoundingClientRect().width),
-          averageWidths: [...table.querySelectorAll('.unit-grade-header, .summary-header')].filter(header => /PROMEDIO|Promedio/.test(header.textContent)).map(header => header.getBoundingClientRect().width),
+          averageWidths: [...table.querySelectorAll('.unit-grade-header, .summary-header')].filter(header => /PROMEDIO|Promedio/.test(header.textContent)).map(header => ({ unit: header.classList.contains('unit-grade-header'), width: header.getBoundingClientRect().width })),
           independentWidths: [...table.querySelectorAll('.summary-header')].filter(header => /EFSRT|Puntaje/.test(header.textContent)).map(header => ({ label: header.textContent, width: header.getBoundingClientRect().width })),
           students: rows.map(row => Number(row.querySelector('td').textContent)),
           fitsVertically: !rows.length || rows.at(-1).getBoundingClientRect().bottom <= inner.bottom + 1,
@@ -996,7 +1039,7 @@ const mocks = {
         assert(printed.indicatorHeight >= 134.9 && printed.indicatorHeight <= 148.5 + 0.1);
         assert(Math.abs(printed.widths[0] - 8 * 96 / 25.4) < 0.2, 'Nro. stays fixed at 8mm');
         assert(Math.abs(printed.widths[1] - 68 * 96 / 25.4) < 0.2, 'Student names stay fixed at 68mm');
-        for (const width of printed.averageWidths) assert(Math.abs(width - 9 * 96 / 25.4) < 0.2, `Averages stay fixed at 9mm: ${width}`);
+        for (const { unit, width } of printed.averageWidths) assert(Math.abs(width - (unit ? 40 : 9 * 96 / 25.4)) < 0.2, `Unit and general averages retain their fixed widths: ${width}`);
         for (const { label, width } of printed.independentWidths) assert(Math.abs(width - (label.includes('EFSRT') ? 9 : 10) * 96 / 25.4) < 0.2, 'EFSRT stays at 9mm and score stays at 10mm');
         assert(printed.fitsVertically, 'Student pagination uses the actual header and row heights');
         assert(printed.fitsHorizontally, 'The table fits without applying scale');

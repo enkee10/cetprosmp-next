@@ -71,6 +71,12 @@ const handlers = load('functions/src/modules/settings/handlers.ts', {
   assert.equal(result.settings.registroAuxiliar.mostrarBotonEditarEstudiantes, true);
   assert.equal(normalizeSettings({}).registroAuxiliar.mostrarBotonEditarEstudiantes, true);
   const capacityOptions = ['mostrarPromediosPorCapacidad', 'mostrarPromediosPorCapacidadImpresion'];
+  const summaryOptions = { mostrarPromedioGeneral: true, mostrarEfsrtPppImpresion: true, mostrarPromedioGeneralImpresion: false, mostrarPuntaje: true };
+  for (const [key, enabled] of Object.entries(summaryOptions)) {
+    assert.equal(defaultAppSettings.registroAuxiliar[key], enabled);
+    assert.equal(result.settings.registroAuxiliar[key], enabled);
+    for (const legacy of [undefined, null, {}]) assert.equal(normalizeSettings(legacy).registroAuxiliar[key], enabled);
+  }
   for (const key of capacityOptions) {
     assert.equal(defaultAppSettings.registroAuxiliar[key], false);
     assert.equal(result.settings.registroAuxiliar[key], false);
@@ -108,6 +114,19 @@ const handlers = load('functions/src/modules/settings/handlers.ts', {
       assert.equal(reloaded.registroAuxiliar[key], values[key], 'Screen and print preferences persist independently');
       assert.equal(stored.get(`registroAuxiliar.${key}`).boolValue, values[key]);
       assert.equal(stored.get(`registroAuxiliar.${key}`).section, 'registroAuxiliar');
+    }
+  }
+  for (let mask = 0; mask < 2 ** Object.keys(summaryOptions).length; mask++) {
+    const values = Object.fromEntries(Object.keys(summaryOptions).map((key, index) => [key, !!(mask & (1 << index))]));
+    const saved = await handlers.saveAppSettings({ ...defaultAppSettings, registroAuxiliar: { ...defaultAppSettings.registroAuxiliar, mostrarBotonEditarEstudiantes: false, mostrarPromediosPorCapacidad: true, mostrarPromediosPorCapacidadImpresion: true, ...values } }, {});
+    const reloaded = normalizeSettings((await handlers.getAppSettings(undefined, {})).settings);
+    const legacySaved = await handlers.saveAppSettings({}, {});
+    for (const [key, enabled] of Object.entries(values)) {
+      assert.equal(saved.settings.registroAuxiliar[key], enabled);
+      assert.equal(reloaded.registroAuxiliar[key], enabled, 'Summary preferences persist independently');
+      assert.equal(stored.get(`registroAuxiliar.${key}`).boolValue, enabled);
+      assert.equal(stored.get(`registroAuxiliar.${key}`).section, 'registroAuxiliar');
+      assert.equal(legacySaved.settings.registroAuxiliar[key], enabled, 'An older client cannot reset a preference it omits');
     }
   }
   permission = false;

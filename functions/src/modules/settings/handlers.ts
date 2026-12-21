@@ -62,6 +62,10 @@ const SHOW_REGISTRO_STUDENT_EDIT_BUTTON_KEY =
 export const REGISTRO_AUXILIAR_HISTORICO_KEY = "registroAuxiliar.permitirSemestresAnterioresDocentes";
 const REGISTRO_CAPACITY_AVERAGES_KEY = "registroAuxiliar.mostrarPromediosPorCapacidad";
 const REGISTRO_PRINT_CAPACITY_AVERAGES_KEY = "registroAuxiliar.mostrarPromediosPorCapacidadImpresion";
+const REGISTRO_GENERAL_AVERAGE_KEY = "registroAuxiliar.mostrarPromedioGeneral";
+const REGISTRO_SCORE_KEY = "registroAuxiliar.mostrarPuntaje";
+const REGISTRO_PRINT_EFSRT_KEY = "registroAuxiliar.mostrarEfsrtPppImpresion";
+const REGISTRO_PRINT_GENERAL_AVERAGE_KEY = "registroAuxiliar.mostrarPromedioGeneralImpresion";
 
 const DEFAULT_SETTINGS = {
   programacionCurricular: {
@@ -74,6 +78,10 @@ const DEFAULT_SETTINGS = {
     permitirSemestresAnterioresDocentes: true,
     mostrarPromediosPorCapacidad: false,
     mostrarPromediosPorCapacidadImpresion: false,
+    mostrarPromedioGeneral: true,
+    mostrarPuntaje: true,
+    mostrarEfsrtPppImpresion: true,
+    mostrarPromedioGeneralImpresion: false,
   },
   general: {
     poderOcultarProgramacionOpcionesOcupacionales: false,
@@ -169,6 +177,30 @@ const SETTING_DEFINITIONS: Record<string, SettingDefinition> = {
     label: "Activar que los docentes puedan ver sus registros de notas de semestres anteriores",
     valueType: "boolean",
     defaultValue: true,
+  },
+  [REGISTRO_GENERAL_AVERAGE_KEY]: {
+    section: "registroAuxiliar",
+    label: "Mostrar Promedio General",
+    valueType: "boolean",
+    defaultValue: true,
+  },
+  [REGISTRO_SCORE_KEY]: {
+    section: "registroAuxiliar",
+    label: "Mostrar Puntaje",
+    valueType: "boolean",
+    defaultValue: true,
+  },
+  [REGISTRO_PRINT_EFSRT_KEY]: {
+    section: "registroAuxiliar",
+    label: "Mostrar EFSRT/PPP en vista de impresión",
+    valueType: "boolean",
+    defaultValue: true,
+  },
+  [REGISTRO_PRINT_GENERAL_AVERAGE_KEY]: {
+    section: "registroAuxiliar",
+    label: "Mostrar Promedio General en vista de impresión",
+    valueType: "boolean",
+    defaultValue: false,
   },
   [HIDE_OCCUPATIONAL_CURRICULUM_KEY]: {
     section: "general",
@@ -425,6 +457,10 @@ function buildSettingsResponse(items: DataConnectAppSetting[]) {
     }
     if (item.settingKey === REGISTRO_CAPACITY_AVERAGES_KEY) settings.registroAuxiliar.mostrarPromediosPorCapacidad = item.boolValue === true;
     if (item.settingKey === REGISTRO_PRINT_CAPACITY_AVERAGES_KEY) settings.registroAuxiliar.mostrarPromediosPorCapacidadImpresion = item.boolValue === true;
+    if (item.settingKey === REGISTRO_GENERAL_AVERAGE_KEY) settings.registroAuxiliar.mostrarPromedioGeneral = item.boolValue !== false;
+    if (item.settingKey === REGISTRO_SCORE_KEY) settings.registroAuxiliar.mostrarPuntaje = item.boolValue !== false;
+    if (item.settingKey === REGISTRO_PRINT_EFSRT_KEY) settings.registroAuxiliar.mostrarEfsrtPppImpresion = item.boolValue !== false;
+    if (item.settingKey === REGISTRO_PRINT_GENERAL_AVERAGE_KEY) settings.registroAuxiliar.mostrarPromedioGeneralImpresion = item.boolValue === true;
     if (item.settingKey === HIDE_OCCUPATIONAL_CURRICULUM_KEY) settings.general.poderOcultarProgramacionOpcionesOcupacionales = item.boolValue === true;
     if (item.settingKey === CERTIFICATES_WITHOUT_EFSRT_KEY) {
       settings.general.mostrarCertificadosSinEfsrt = item.boolValue === true;
@@ -693,6 +729,10 @@ export const saveAppSettings = https.onCall(async (data, context) => {
   const guardarHistorialDocente = data?.registroAuxiliar?.permitirSemestresAnterioresDocentes;
   const capacityAverages = data?.registroAuxiliar?.mostrarPromediosPorCapacidad;
   const printCapacityAverages = data?.registroAuxiliar?.mostrarPromediosPorCapacidadImpresion;
+  const generalAverage = data?.registroAuxiliar?.mostrarPromedioGeneral;
+  const score = data?.registroAuxiliar?.mostrarPuntaje;
+  const printEfsrt = data?.registroAuxiliar?.mostrarEfsrtPppImpresion;
+  const printGeneralAverage = data?.registroAuxiliar?.mostrarPromedioGeneralImpresion;
   const general = data?.general as Record<string, unknown> | undefined;
   const formularioMatricula = data?.formularioMatricula as Record<string, unknown> | undefined;
   const visualizaciones = data?.visualizaciones as Record<string, unknown> | undefined;
@@ -845,6 +885,18 @@ export const saveAppSettings = https.onCall(async (data, context) => {
       ? capacityAverages : (await getSettingByKey(REGISTRO_CAPACITY_AVERAGES_KEY))?.boolValue === true;
     const mostrarPromediosPorCapacidadImpresion = typeof printCapacityAverages === "boolean"
       ? printCapacityAverages : (await getSettingByKey(REGISTRO_PRINT_CAPACITY_AVERAGES_KEY))?.boolValue === true;
+    if (typeof generalAverage === "boolean") await upsertSetting(REGISTRO_GENERAL_AVERAGE_KEY, generalAverage);
+    if (typeof score === "boolean") await upsertSetting(REGISTRO_SCORE_KEY, score);
+    if (typeof printEfsrt === "boolean") await upsertSetting(REGISTRO_PRINT_EFSRT_KEY, printEfsrt);
+    if (typeof printGeneralAverage === "boolean") await upsertSetting(REGISTRO_PRINT_GENERAL_AVERAGE_KEY, printGeneralAverage);
+    const mostrarPromedioGeneral = typeof generalAverage === "boolean"
+      ? generalAverage : (await getSettingByKey(REGISTRO_GENERAL_AVERAGE_KEY))?.boolValue !== false;
+    const mostrarPuntaje = typeof score === "boolean"
+      ? score : (await getSettingByKey(REGISTRO_SCORE_KEY))?.boolValue !== false;
+    const mostrarEfsrtPppImpresion = typeof printEfsrt === "boolean"
+      ? printEfsrt : (await getSettingByKey(REGISTRO_PRINT_EFSRT_KEY))?.boolValue !== false;
+    const mostrarPromedioGeneralImpresion = typeof printGeneralAverage === "boolean"
+      ? printGeneralAverage : (await getSettingByKey(REGISTRO_PRINT_GENERAL_AVERAGE_KEY))?.boolValue === true;
 
     return {
       settings: {
@@ -858,6 +910,10 @@ export const saveAppSettings = https.onCall(async (data, context) => {
           permitirSemestresAnterioresDocentes,
           mostrarPromediosPorCapacidad,
           mostrarPromediosPorCapacidadImpresion,
+          mostrarPromedioGeneral,
+          mostrarPuntaje,
+          mostrarEfsrtPppImpresion,
+          mostrarPromedioGeneralImpresion,
         },
         general: {
           poderOcultarProgramacionOpcionesOcupacionales,

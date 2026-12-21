@@ -12,7 +12,7 @@ export type RegistroHeaderMeasurements = {
 const MIN_INDICATOR_WIDTH = 44;
 export const REGISTRO_UNIT_AVERAGE_WIDTH = 40;
 export const REGISTRO_CAPACITY_AVERAGE_WIDTH = 35;
-export const REGISTRO_CAPACITY_AVERAGE_BACKGROUND = '#edf4e9';
+export const REGISTRO_CAPACITY_AVERAGE_BACKGROUND = '#fff2cc';
 
 /** Fit every label first, then share the remaining space between indicators. */
 export function calculateRegistroColumnWidths(

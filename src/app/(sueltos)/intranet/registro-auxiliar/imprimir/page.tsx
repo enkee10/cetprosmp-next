@@ -406,7 +406,7 @@ const printCapacityLabel = (column: PrintColumn) => ({
   text: column.capacidad?.descripcion || '',
 });
 
-const buildPrintColumns = (registro: RegistroAuxiliar | null, showEfsrtPpp: boolean, isProgramaEstudio: boolean, showCapacityAverages = false) => {
+const buildPrintColumns = (registro: RegistroAuxiliar | null, showEfsrtPpp: boolean, isProgramaEstudio: boolean, showCapacityAverages: boolean, showGeneralAverage: boolean) => {
   const columns: PrintColumn[] = [];
   for (const unidad of registro?.estructura || []) {
     for (const capacidad of unidad.capacidadesTerminales || []) {
@@ -419,7 +419,7 @@ const buildPrintColumns = (registro: RegistroAuxiliar | null, showEfsrtPpp: bool
   }
   if (showEfsrtPpp) columns.push({ key: 'efsrt-ppp', widthMm: REGISTRO_PRINT_SIZES.efsrtMm, type: 'efsrt', unidad: null, capacidad: null });
   if (!isProgramaEstudio) columns.push({ key: 'puntaje', widthMm: REGISTRO_PRINT_SIZES.scoreMm, type: 'puntaje', unidad: null, capacidad: null });
-  columns.push({ key: 'promedio-general', widthMm: REGISTRO_PRINT_SIZES.averageMm, type: 'promedio', unidad: null, capacidad: null });
+  if (showGeneralAverage) columns.push({ key: 'promedio-general', widthMm: REGISTRO_PRINT_SIZES.averageMm, type: 'promedio', unidad: null, capacidad: null });
   return columns;
 };
 
@@ -645,9 +645,10 @@ export default function RegistroAuxiliarPrintPage() {
   const efsrtPppNotas = useMemo(() => buildEfsrtPppMap(registro), [registro]);
   const usesOcupacionalRules = useMemo(() => usesOpcionOcupacionalRulesRegistro(registro), [registro]);
   const isProgramaEstudio = useMemo(() => isProgramaEstudioRegistro(registro), [registro]);
-  const showEfsrtPpp = !usesOcupacionalRules;
+  const showEfsrtPpp = !usesOcupacionalRules && settings.registroAuxiliar?.mostrarEfsrtPppImpresion !== false;
   const showCapacityAverages = settings.registroAuxiliar?.mostrarPromediosPorCapacidadImpresion === true;
-  const basePrintColumns = useMemo(() => buildPrintColumns(registro, showEfsrtPpp, isProgramaEstudio, showCapacityAverages), [isProgramaEstudio, registro, showEfsrtPpp, showCapacityAverages]);
+  const showGeneralAverage = settings.registroAuxiliar?.mostrarPromedioGeneralImpresion === true;
+  const basePrintColumns = useMemo(() => buildPrintColumns(registro, showEfsrtPpp, isProgramaEstudio, showCapacityAverages, showGeneralAverage), [isProgramaEstudio, registro, showEfsrtPpp, showCapacityAverages, showGeneralAverage]);
   const pages = useRegistroPrintLayout(basePrintColumns, contentWidthMm, printIndicatorLabel, printCapacityLabel, usesOcupacionalRules ? 1 : 2);
   const [measuredPageHeights, setMeasuredPageHeights] = useState<Record<number, { info: number; header: number; row: number }>>({});
 

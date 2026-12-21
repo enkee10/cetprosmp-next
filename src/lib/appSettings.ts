@@ -11,6 +11,10 @@ export type AppSettings = {
     permitirSemestresAnterioresDocentes: boolean;
     mostrarPromediosPorCapacidad: boolean;
     mostrarPromediosPorCapacidadImpresion: boolean;
+    mostrarPromedioGeneral: boolean;
+    mostrarPuntaje: boolean;
+    mostrarEfsrtPppImpresion: boolean;
+    mostrarPromedioGeneralImpresion: boolean;
   };
   general: {
     poderOcultarProgramacionOpcionesOcupacionales: boolean;
@@ -53,6 +57,10 @@ export const defaultAppSettings: AppSettings = {
     permitirSemestresAnterioresDocentes: true,
     mostrarPromediosPorCapacidad: false,
     mostrarPromediosPorCapacidadImpresion: false,
+    mostrarPromedioGeneral: true,
+    mostrarPuntaje: true,
+    mostrarEfsrtPppImpresion: true,
+    mostrarPromedioGeneralImpresion: false,
   },
   general: {
     poderOcultarProgramacionOpcionesOcupacionales: false,
@@ -95,6 +103,10 @@ export const normalizeSettings = (value: Partial<AppSettings> | undefined | null
     permitirSemestresAnterioresDocentes: value?.registroAuxiliar?.permitirSemestresAnterioresDocentes !== false,
     mostrarPromediosPorCapacidad: value?.registroAuxiliar?.mostrarPromediosPorCapacidad === true,
     mostrarPromediosPorCapacidadImpresion: value?.registroAuxiliar?.mostrarPromediosPorCapacidadImpresion === true,
+    mostrarPromedioGeneral: value?.registroAuxiliar?.mostrarPromedioGeneral !== false,
+    mostrarPuntaje: value?.registroAuxiliar?.mostrarPuntaje !== false,
+    mostrarEfsrtPppImpresion: value?.registroAuxiliar?.mostrarEfsrtPppImpresion !== false,
+    mostrarPromedioGeneralImpresion: value?.registroAuxiliar?.mostrarPromedioGeneralImpresion === true,
   },
   general: {
     poderOcultarProgramacionOpcionesOcupacionales: value?.general?.poderOcultarProgramacionOpcionesOcupacionales === true,

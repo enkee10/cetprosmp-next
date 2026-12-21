@@ -1,14 +1,13 @@
-import { REGISTRO_UNIT_AVERAGE_WIDTH } from './registroColumnWidths';
-
 export const PRINT_PX_TO_MM = 25.4 / 96;
+const PRINT_AVERAGE_WIDTH_MM = 25 * PRINT_PX_TO_MM;
 export const REGISTRO_PRINT_SIZES = {
   numberMm: 8,
   studentMm: 68,
-  efsrtMm: 9,
+  efsrtMm: PRINT_AVERAGE_WIDTH_MM,
   scoreMm: 10,
-  averageMm: 9,
-  capacityAverageMm: 40 * PRINT_PX_TO_MM,
-  unitAverageMm: REGISTRO_UNIT_AVERAGE_WIDTH * PRINT_PX_TO_MM,
+  averageMm: PRINT_AVERAGE_WIDTH_MM,
+  capacityAverageMm: 20 * PRINT_PX_TO_MM,
+  unitAverageMm: PRINT_AVERAGE_WIDTH_MM,
   minimumIndicatorMm: 7.5,
   unitHeightPx: 20,
   capacityHeightPx: 93,

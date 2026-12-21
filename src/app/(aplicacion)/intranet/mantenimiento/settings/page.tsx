@@ -97,6 +97,10 @@ const normalizeDraftSettings = (value: Partial<AppSettings> | null | undefined):
       permitirSemestresAnterioresDocentes: value?.registroAuxiliar?.permitirSemestresAnterioresDocentes !== false,
       mostrarPromediosPorCapacidad: value?.registroAuxiliar?.mostrarPromediosPorCapacidad === true,
       mostrarPromediosPorCapacidadImpresion: value?.registroAuxiliar?.mostrarPromediosPorCapacidadImpresion === true,
+      mostrarPromedioGeneral: value?.registroAuxiliar?.mostrarPromedioGeneral !== false,
+      mostrarPuntaje: value?.registroAuxiliar?.mostrarPuntaje !== false,
+      mostrarEfsrtPppImpresion: value?.registroAuxiliar?.mostrarEfsrtPppImpresion !== false,
+      mostrarPromedioGeneralImpresion: value?.registroAuxiliar?.mostrarPromedioGeneralImpresion === true,
     },
     general: {
       ...defaultAppSettings.general,
@@ -640,7 +644,11 @@ export default function SettingsPage() {
 
           {([
             ['mostrarPromediosPorCapacidad', 'Mostrar promedios por capacidad'],
+            ['mostrarPuntaje', 'Mostrar Puntaje'],
+            ['mostrarPromedioGeneral', 'Mostrar Promedio General'],
             ['mostrarPromediosPorCapacidadImpresion', 'Mostrar promedios por capacidad en vista de impresión'],
+            ['mostrarEfsrtPppImpresion', 'Mostrar EFSRT/PPP en vista de impresión'],
+            ['mostrarPromedioGeneralImpresion', 'Mostrar Promedio General en vista de impresión'],
           ] as const).map(([key, label]) => (
             <FormControlLabel key={key} label={label} control={<Switch
               checked={safeDraft.registroAuxiliar[key]}

@@ -81,11 +81,12 @@ const withCapacityAverage = [...unit(1, 3)];
 withCapacityAverage.splice(3, 0, { key: 'c-1', widthMm: sizes.capacityAverageMm, type: 'capacidad', unidad: { id: 1 }, capacidad: { id: 1 } });
 for (const width of [160, 277]) {
   const fitted = build(withCapacityAverage, width, { indicators: { base: {}, extended: {} }, capacities: { base: {}, extended: {} } })[0];
-  assert.equal(fitted.columns.find(c => c.type === 'capacidad').widthMm / PRINT_PX_TO_MM, 40);
-  assert.equal(fitted.columns.find(c => c.type === 'unidad').widthMm / PRINT_PX_TO_MM, 40);
+  assert.equal(fitted.columns.find(c => c.type === 'capacidad').widthMm / PRINT_PX_TO_MM, 20);
+  assert.equal(fitted.columns.find(c => c.type === 'unidad').widthMm / PRINT_PX_TO_MM, 25);
   assert.deepEqual(fitted.columns.map(c => c.key), withCapacityAverage.map(c => c.key));
 }
-assert.equal(sizes.efsrtMm, 9);
+assert.equal(sizes.efsrtMm / PRINT_PX_TO_MM, 25);
+assert.equal(sizes.averageMm / PRINT_PX_TO_MM, 25);
 for (const printableWidth of [160, 190, 277]) {
   const denseColumns = [...unit(1, 25), { key: 'efsrt', widthMm: sizes.efsrtMm, type: 'efsrt', unidad: null, capacidad: null }, summary];
   const dense = build(denseColumns, printableWidth, measurements(20, 15, 50, 40), 1)[0];

@@ -269,7 +269,7 @@ type StudentNameDraft = {
 
 const UNITS_PER_PAGE = 2;
 const SUMMARY_COLUMN_WIDTH = 40;
-const EFSRT_COLUMN_WIDTH = 45;
+const EFSRT_COLUMN_WIDTH = 40;
 const REGISTRO_CUT_CLIPBOARD_TYPE = 'application/x-cetprosmp-registro-cut';
 // Keep consumed cuts across unit pages and component remounts in this tab.
 const consumedCutIds = new Set<string>();
@@ -826,6 +826,8 @@ export default function RegistroAuxiliarPage() {
   const tipoCarreraRegistroLabel = useMemo(() => getTipoCarreraRegistroLabel(registro), [registro]);
   const showEfsrtPpp = !usesOcupacionalRules;
   const showCapacityAverages = settings.registroAuxiliar?.mostrarPromediosPorCapacidad === true;
+  const showGeneralAverage = settings.registroAuxiliar?.mostrarPromedioGeneral !== false;
+  const showScore = settings.registroAuxiliar?.mostrarPuntaje !== false;
   const editableGridColumns = useMemo(() => {
     const columns: EditableGridColumn[] = [];
     let col = 3;
@@ -840,7 +842,7 @@ export default function RegistroAuxiliarPage() {
     return columns;
   }, [showEfsrtPpp, visibleUnits, showCapacityAverages]);
   const editableColumnCount = editableGridColumns.length;
-  const fixedColumnWidth = 34 + 105 + 275 + SUMMARY_COLUMN_WIDTH * 2 + (showEfsrtPpp ? EFSRT_COLUMN_WIDTH : 0) + 1;
+  const fixedColumnWidth = 34 + 105 + 275 + SUMMARY_COLUMN_WIDTH * (Number(showScore) + Number(showGeneralAverage)) + (showEfsrtPpp ? EFSRT_COLUMN_WIDTH : 0) + 1;
   const visibleCapacityColumns = useMemo(() => visibleUnits.flatMap(unit => unit.capacidadesTerminales.map(capacity => ({
     id: capacity.id,
     indicatorIds: capacity.indicadoresCapacidad.map(indicator => indicator.id),
@@ -1208,11 +1210,11 @@ export default function RegistroAuxiliarPage() {
       });
     }
 
-    columns.push({
+    if (showScore) columns.push({
       key: 'puntaje',
       getValue: (student) => displayNumber(getModuloPuntaje(student)),
     });
-    columns.push({
+    if (showGeneralAverage) columns.push({
       key: 'promedio-general',
       getValue: (student) => displayGrade(getModuloAverage(student)),
     });
@@ -1227,6 +1229,8 @@ export default function RegistroAuxiliarPage() {
     showEfsrtPpp,
     getCapacidadAverage,
     showCapacityAverages,
+    showGeneralAverage,
+    showScore,
   ]);
 
   const selectableColumns = useMemo(() => buildSelectableColumns(visibleUnits), [buildSelectableColumns, visibleUnits]);
@@ -1587,13 +1591,13 @@ export default function RegistroAuxiliarPage() {
       headerRows[1][col++] = 'PROMEDIO UNIDAD';
     }
     if (showEfsrtPpp) headerRows[0][col++] = 'EFSRT/PPP';
-    headerRows[0][col++] = 'Puntaje';
-    headerRows[0][col] = isProgramaEstudio ? 'Promedio General' : 'Promedio';
+    if (showScore) headerRows[0][col++] = 'Puntaje';
+    if (showGeneralAverage) headerRows[0][col] = isProgramaEstudio ? 'Promedio General' : 'Promedio';
     const bodyRows = registro.estudiantes.map((student, studentIndex) =>
       columns.map(column => column.getValue(student, studentIndex)),
     );
     return [...headerRows, ...bodyRows];
-  }, [isProgramaEstudio, registro, showEfsrtPpp, showCapacityAverages]);
+  }, [isProgramaEstudio, registro, showEfsrtPpp, showCapacityAverages, showGeneralAverage, showScore]);
 
   const tableCopyMatrix = useMemo(() => {
     if (!registro) return [];
@@ -2415,8 +2419,8 @@ export default function RegistroAuxiliarPage() {
                     <col key={`average-unit-${unit.id}`} style={{ width: columnLayout.averageWidth }} />,
                   ])}
                   {showEfsrtPpp && <col style={{ width: EFSRT_COLUMN_WIDTH }} />}
-                  <col style={{ width: SUMMARY_COLUMN_WIDTH }} />
-                  <col style={{ width: SUMMARY_COLUMN_WIDTH }} />
+                  {showScore && <col style={{ width: SUMMARY_COLUMN_WIDTH }} />}
+                  {showGeneralAverage && <col style={{ width: SUMMARY_COLUMN_WIDTH }} />}
                 </colgroup>
                 <Box component="thead" ref={registroHeaderRef} sx={{ position: 'sticky', top: 0, zIndex: 3 }}>
                   <Box component="tr">
@@ -2478,15 +2482,11 @@ export default function RegistroAuxiliarPage() {
                     </Box>
                     {visibleUnits.map((unidad) => {
                       const span = headerSpans.unidades.get(unidad.id) ?? { col: -1, colSpan: 1 };
-                      const colSpan = unidad.capacidadesTerminales.reduce(
-                        (sum, capacidad) => sum + capacidad.indicadoresCapacidad.length,
-                        1,
-                      );
                       return (
                         <Box
                           key={unidad.id}
                           component="th"
-                          colSpan={colSpan}
+                          colSpan={span.colSpan}
                           {...selectableCellProps(TABLE_HEADER_ROW_START, span.col, 1, span.colSpan)}
                           sx={{ ...cellBaseSx, ...selectableCellSx(TABLE_HEADER_ROW_START, span.col, 1, span.colSpan), bgcolor: '#eef6ff', height: 30 }}
                         >
@@ -2511,7 +2511,7 @@ export default function RegistroAuxiliarPage() {
                         EFSRT/PPP
                       </Box>
                     ) : null}
-                    <Box
+                    {showScore && <Box
                       component="th"
                       rowSpan={3}
                       {...selectableCellProps(TABLE_HEADER_ROW_START, selectableColumnIndexByKey.get('puntaje') ?? -1, 3, 1)}
@@ -2525,8 +2525,8 @@ export default function RegistroAuxiliarPage() {
                       }}
                     >
                       Puntaje
-                    </Box>
-                    <Box
+                    </Box>}
+                    {showGeneralAverage && <Box
                       component="th"
                       rowSpan={3}
                       {...selectableCellProps(TABLE_HEADER_ROW_START, selectableColumnIndexByKey.get('promedio-general') ?? -1, 3, 1)}
@@ -2539,7 +2539,7 @@ export default function RegistroAuxiliarPage() {
                       }}
                     >
                       {isProgramaEstudio ? 'Promedio General' : 'Promedio'}
-                    </Box>
+                    </Box>}
                   </Box>
                   <Box component="tr">
                     {visibleUnits.flatMap((unidad) =>
@@ -2875,7 +2875,7 @@ export default function RegistroAuxiliarPage() {
                           />
                         </Box>
                       ) : null}
-                      <Box
+                      {showScore && <Box
                         component="td"
                         {...selectableCellProps(tableRowIndex, selectableColumnIndexByKey.get('puntaje') ?? -1)}
                         sx={{
@@ -2887,8 +2887,8 @@ export default function RegistroAuxiliarPage() {
                         }}
                       >
                         {displayNumber(getModuloPuntaje(student))}
-                      </Box>
-                      <Box
+                      </Box>}
+                      {showGeneralAverage && <Box
                         component="td"
                         {...selectableCellProps(tableRowIndex, selectableColumnIndexByKey.get('promedio-general') ?? -1)}
                         sx={{
@@ -2901,7 +2901,7 @@ export default function RegistroAuxiliarPage() {
                         }}
                       >
                         {displayGrade(getModuloAverage(student))}
-                      </Box>
+                      </Box>}
                     </Box>
                     );
                   })}

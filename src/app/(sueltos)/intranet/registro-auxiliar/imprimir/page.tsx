@@ -287,9 +287,6 @@ const usesOpcionOcupacionalRulesRegistro = (registro: RegistroAuxiliar | null) =
   return normalized.includes('opcion ocupacional') || normalized.includes('modulo ocupacional');
 };
 
-const isProgramaEstudioRegistro = (registro: RegistroAuxiliar | null) =>
-  normalizeText(getTipoCarreraName(registro)).includes('programa de estudio');
-
 const getTipoCarreraRegistroLabel = (registro: RegistroAuxiliar | null) => {
   const tipoCarrera = getTipoCarreraName(registro);
   const normalized = normalizeText(tipoCarrera);
@@ -405,7 +402,7 @@ const printCapacityLabel = (column: PrintColumn) => ({
   text: column.capacidad?.descripcion || '',
 });
 
-const buildPrintColumns = (registro: RegistroAuxiliar | null, showEfsrtPpp: boolean, isProgramaEstudio: boolean, showCapacityAverages: boolean, showGeneralAverage: boolean) => {
+const buildPrintColumns = (registro: RegistroAuxiliar | null, showEfsrtPpp: boolean, showScore: boolean, showCapacityAverages: boolean, showGeneralAverage: boolean) => {
   const columns: PrintColumn[] = [];
   for (const unidad of registro?.estructura || []) {
     for (const capacidad of unidad.capacidadesTerminales || []) {
@@ -417,7 +414,7 @@ const buildPrintColumns = (registro: RegistroAuxiliar | null, showEfsrtPpp: bool
     columns.push({ key: `unidad-${unidad.id}`, widthMm: REGISTRO_PRINT_SIZES.unitAverageMm, type: 'unidad', unidad, capacidad: null });
   }
   if (showEfsrtPpp) columns.push({ key: 'efsrt-ppp', widthMm: REGISTRO_PRINT_SIZES.efsrtMm, type: 'efsrt', unidad: null, capacidad: null });
-  if (!isProgramaEstudio) columns.push({ key: 'puntaje', widthMm: REGISTRO_PRINT_SIZES.scoreMm, type: 'puntaje', unidad: null, capacidad: null });
+  if (showScore) columns.push({ key: 'puntaje', widthMm: REGISTRO_PRINT_SIZES.scoreMm, type: 'puntaje', unidad: null, capacidad: null });
   if (showGeneralAverage) columns.push({ key: 'promedio-general', widthMm: REGISTRO_PRINT_SIZES.averageMm, type: 'promedio', unidad: null, capacidad: null });
   return columns;
 };
@@ -643,13 +640,13 @@ export default function RegistroAuxiliarPrintPage() {
   const notas = useMemo(() => buildNotasMap(registro), [registro]);
   const efsrtPppNotas = useMemo(() => buildEfsrtPppMap(registro), [registro]);
   const usesOcupacionalRules = useMemo(() => usesOpcionOcupacionalRulesRegistro(registro), [registro]);
-  const isProgramaEstudio = useMemo(() => isProgramaEstudioRegistro(registro), [registro]);
   const showEfsrtPpp = !usesOcupacionalRules && settings.registroAuxiliar?.mostrarEfsrtPppImpresion !== false;
   const showCapacityAverages = settings.registroAuxiliar?.mostrarPromediosPorCapacidadImpresion === true;
-  const showGeneralAverage = settings.registroAuxiliar?.mostrarPromedioGeneralImpresion === true;
-  const basePrintColumns = useMemo(() => buildPrintColumns(registro, showEfsrtPpp, isProgramaEstudio, showCapacityAverages, showGeneralAverage), [isProgramaEstudio, registro, showEfsrtPpp, showCapacityAverages, showGeneralAverage]);
+  const showGeneralAverage = usesOcupacionalRules && settings.registroAuxiliar?.mostrarPromedioGeneralImpresion === true;
+  const showScore = settings.registroAuxiliar?.mostrarPuntajeImpresion === true;
+  const basePrintColumns = useMemo(() => buildPrintColumns(registro, showEfsrtPpp, showScore, showCapacityAverages, showGeneralAverage), [registro, showEfsrtPpp, showScore, showCapacityAverages, showGeneralAverage]);
   const pages = useRegistroPrintLayout(basePrintColumns, contentWidthMm, printIndicatorLabel, printCapacityLabel, usesOcupacionalRules ? 1 : 2);
-  const [measuredPageHeights, setMeasuredPageHeights] = useState<Record<number, { info: number; header: number; row: number }>>({});
+  const [measuredPageHeights, setMeasuredPageHeights] = useState<Record<number, { body: number; row: number }>>({});
 
   const updateFloatingScrollbar = useCallback(() => {
     const viewer = printViewerRef.current;
@@ -704,11 +701,9 @@ export default function RegistroAuxiliarPrintPage() {
     let pageCounter = 0;
     return pages.flatMap((page, horizontalPageIndex) => {
       const measured = measuredPageHeights[horizontalPageIndex];
-      // Page numbers are positioned above the table; reserve only border rounding.
-      const studentsPerPage = Math.max(1, Math.floor((printableHeightPx
-        - (measured?.info ?? MODULE_INFO_HEIGHT_PX)
-        - Math.max(measured?.header ?? 0, page.headerHeightPx)
-        - 2) / (measured?.row ?? STUDENT_ROW_HEIGHT_PX)));
+      // Use the rendered space below the header, without subtracting any reserve.
+      const bodyHeight = measured?.body ?? printableHeightPx - MODULE_INFO_HEIGHT_PX - page.headerHeightPx;
+      const studentsPerPage = Math.max(1, Math.floor(bodyHeight / (measured?.row ?? STUDENT_ROW_HEIGHT_PX)));
       const studentChunks = chunkStudents(students, studentsPerPage);
       return studentChunks.map((chunk, verticalPageIndex) => ({
         ...page, students: chunk, pageIndex: pageCounter++, horizontalPageIndex, verticalPageIndex,
@@ -721,25 +716,24 @@ export default function RegistroAuxiliarPrintPage() {
     const viewer = printViewerRef.current;
     if (!viewer || loading || error) return;
     const measure = () => {
-      const next: Record<number, { info: number; header: number; row: number }> = {};
+      const next: Record<number, { body: number; row: number }> = {};
       viewer.querySelectorAll<HTMLElement>('[data-print-horizontal-page]').forEach(page => {
         const index = Number(page.dataset.printHorizontalPage);
         if (next[index]) return;
-        const info = page.querySelector('.registro-print-info');
+        const inner = page.querySelector('.print-page-inner');
         const header = page.querySelector('thead');
         const rows = [...page.querySelectorAll('tbody tr')];
-        if (!info || !header) return;
+        if (!inner || !header) return;
         next[index] = {
-          info: info.getBoundingClientRect().height,
-          header: header.getBoundingClientRect().height,
-          row: Math.max(STUDENT_ROW_HEIGHT_PX, ...rows.map(row => row.getBoundingClientRect().height)),
+          body: inner.getBoundingClientRect().bottom - header.getBoundingClientRect().bottom,
+          row: rows.length ? Math.max(...rows.map(row => row.getBoundingClientRect().height)) : STUDENT_ROW_HEIGHT_PX,
         };
       });
       setMeasuredPageHeights(current => JSON.stringify(current) === JSON.stringify(next) ? current : next);
     };
     measure();
     const observer = new ResizeObserver(measure);
-    viewer.querySelectorAll('.registro-print-info, thead, tbody tr:first-child').forEach(element => observer.observe(element));
+    viewer.querySelectorAll('.print-page-inner, .registro-print-info, thead, tbody tr:first-child').forEach(element => observer.observe(element));
     return () => observer.disconnect();
   }, [visualPages, loading, error]);
 
@@ -859,7 +853,7 @@ export default function RegistroAuxiliarPrintPage() {
               className="summary-header vertical-header"
               style={{ height: page.headerHeightPx }}
             >
-              <span>{column.type === 'efsrt' ? 'EFSRT/PPP' : column.type === 'puntaje' ? 'Puntaje' : isProgramaEstudio ? 'Promedio General' : 'Promedio'}</span>
+              <span>{column.type === 'efsrt' ? 'EFSRT/PPP' : column.type === 'puntaje' ? 'Puntaje' : 'PROMEDIO GENERAL'}</span>
             </th>
           ))}
         </tr>

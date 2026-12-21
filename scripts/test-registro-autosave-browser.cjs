@@ -68,7 +68,7 @@ const mocks = {
       {id:1,titulo:'2026-2',inicio:location.search.includes('finalizado')?'1999-08-10':'2026-08-10',fin:location.search.includes('finalizado')||location.search.includes('receso')?'2000-01-01':'2026-12-23'},
       {id:3,titulo:'2027-1',inicio:location.search.includes('finalizado')?'2000-01-02':'2027-03-01'}
     ],semestreActualId:1},
-    registroAuxiliar:{...defaultAppSettings.registroAuxiliar,permitirSemestresAnterioresDocentes:!location.search.includes('limitado'),mostrarPromediosPorCapacidad:location.search.includes('capScreen'),mostrarPromediosPorCapacidadImpresion:location.search.includes('capPrint'),mostrarPromedioGeneral:!location.search.includes('hideGeneralScreen'),mostrarPuntaje:!location.search.includes('hideScoreScreen'),mostrarEfsrtPppImpresion:!location.search.includes('hideEfsrtPrint'),mostrarPromedioGeneralImpresion:location.search.includes('showGeneralPrint')}
+    registroAuxiliar:{...defaultAppSettings.registroAuxiliar,permitirSemestresAnterioresDocentes:!location.search.includes('limitado'),mostrarPromediosPorCapacidad:location.search.includes('capScreen'),mostrarPromediosPorCapacidadImpresion:location.search.includes('capPrint'),mostrarPromedioGeneral:!location.search.includes('hideGeneralScreen'),mostrarPuntaje:!location.search.includes('hideScoreScreen'),mostrarPuntajeImpresion:location.search.includes('showScorePrint'),mostrarEfsrtPppImpresion:!location.search.includes('hideEfsrtPrint'),mostrarPromedioGeneralImpresion:location.search.includes('showGeneralPrint')}
   };export const useAppSettings=()=>({settings});`,
   '@/lib/matriculasListCache': `export const invalidateMatriculaLists=()=>{};`,
   'next/navigation': `import {useSyncExternalStore} from 'react';
@@ -122,10 +122,10 @@ const mocks = {
     if (process.argv.includes('--print-pagination-only')) {
       const reports = [];
       for (const query of ['print&manyStudents', 'printLayout&manyStudents&capPrint', 'printLayout&occupational&manyStudents&capPrint']) {
-        for (const [orientation, top, bottom] of [['landscape', 2, 1], ['landscape', 1, 0.5], ['portrait', 2, 1]]) {
+        for (const [orientation, top, bottom] of [['landscape', 2, 1], ['landscape', 1, 0.5], ['portrait', 2, 1], ...[1.03, 1.04, 1.08, 1.0899, 1.09, 1.0901, 1.1].map(bottom => ['landscape', 2, bottom])]) {
           await page.goto(`http://127.0.0.1:3001/?${query}`);
           await page.locator('.indicator-header').first().waitFor();
-          await page.getByRole('button', { name: 'Config...', exact: true }).click();
+          await page.getByRole('button', { name: 'CONFIGURAR..', exact: true }).click();
           const dialog = page.getByRole('dialog');
           if (orientation === 'portrait') {
             await dialog.getByRole('combobox').click();
@@ -146,16 +146,19 @@ const mocks = {
                 rowHeight: Math.max(...rows.map(row => row.getBoundingClientRect().height)) };
             }));
             for (const printed of geometry) {
-              assert(printed.free >= -0.1, 'Every complete row stays inside the configured bottom margin');
+              assert(printed.free >= 0, 'Every complete row stays inside the configured bottom margin');
               if (geometry.some(p => p.horizontal === printed.horizontal && p.vertical > printed.vertical)) {
-                assert(printed.free < printed.rowHeight + 2.1, `A full page must not leave room for another complete student: ${JSON.stringify(printed)}`);
+                assert(printed.free < printed.rowHeight, `A full page must not leave room for another complete student: ${JSON.stringify(printed)}`);
               }
             }
             for (const horizontal of new Set(geometry.map(p => p.horizontal))) {
               assert.deepEqual(geometry.filter(p => p.horizontal === horizontal).flatMap(p => p.students), Array.from({ length: 90 }, (_, i) => i + 1), 'Every student appears once and in order within each horizontal section');
             }
-            if (query === 'print&manyStudents' && orientation === 'landscape' && top === 2) {
+            if (query === 'print&manyStudents' && orientation === 'landscape' && top === 2 && bottom >= 1 && bottom <= 1.09) {
               assert.equal(geometry[0].students.length, 24, 'The default layout uses the two rows previously reserved unnecessarily');
+            }
+            if (query === 'print&manyStudents' && orientation === 'landscape' && top === 2 && bottom === 1.09) {
+              assert.equal(geometry[0].free, 0, 'An exactly fitting final row leaves no extra space or reserve');
             }
             if (media === 'print') {
               const pdf = await PDFDocument.load(await page.pdf({ preferCSSPageSize: true, printBackground: true, scale: 1 }));
@@ -172,17 +175,17 @@ const mocks = {
       return;
     }
     if (process.argv.includes('--summary-options-only')) {
-      for (const occupational of [false, true]) for (const print of [false, true]) for (let mask = 0; mask < 16; mask++) {
-        const screenGeneral = !!(mask & 1), printEfsrt = !!(mask & 2), printGeneral = !!(mask & 4), screenScore = !!(mask & 8);
-        const query = ['unitAverages', 'capScreen', 'capPrint', occupational ? 'occupational' : '', print ? 'print' : '', screenGeneral ? '' : 'hideGeneralScreen', printEfsrt ? '' : 'hideEfsrtPrint', printGeneral ? 'showGeneralPrint' : '', screenScore ? '' : 'hideScoreScreen'].filter(Boolean).join('&');
+      for (const occupational of [false, true]) for (const print of [false, true]) for (let mask = 0; mask < 32; mask++) {
+        const screenGeneral = !!(mask & 1), printEfsrt = !!(mask & 2), printGeneral = !!(mask & 4), screenScore = !!(mask & 8), printScore = !!(mask & 16);
+        const query = ['unitAverages', 'capScreen', 'capPrint', occupational ? 'occupational' : '', print ? 'print' : '', screenGeneral ? '' : 'hideGeneralScreen', printEfsrt ? '' : 'hideEfsrtPrint', printGeneral ? 'showGeneralPrint' : '', screenScore ? '' : 'hideScoreScreen', printScore ? 'showScorePrint' : ''].filter(Boolean).join('&');
         await page.goto(`http://127.0.0.1:3001/?${query}`);
         await page.locator('[data-registro-unit-average-key="201:1"]').waitFor();
         await page.evaluate(async () => { await document.fonts.ready; await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); });
-        const general = page.locator('thead th').filter({ hasText: /^(Promedio General|Promedio)$/ });
+        const general = page.locator('thead th').filter({ hasText: /^(Promedio General|Promedio|PROMEDIO GENERAL)$/ });
         const efsrt = page.locator('thead th').filter({ hasText: /^EFSRT\/PPP$/ });
         const score = page.locator('thead th').filter({ hasText: /^Puntaje$/ });
-        assert.equal(await score.count(), (print ? occupational : screenScore) ? 1 : 0, 'Score visibility is controlled only on screen and preserves print behavior');
-        assert.equal(await general.count(), (print ? printGeneral : screenGeneral) ? 1 : 0, 'Each view obeys its own general-average setting');
+        assert.equal(await score.count(), (print ? printScore : screenScore) ? 1 : 0, 'Each view obeys its own score setting');
+        assert.equal(await general.count(), (print ? occupational && printGeneral : screenGeneral) ? 1 : 0, 'Printed averages are exclusive to occupational modules; screen averages keep their own setting');
         assert.equal(await efsrt.count(), !occupational && (!print || printEfsrt) ? 1 : 0, 'The print EFSRT setting never changes screen editing or occupational rules');
         if (await general.count()) assert(Math.abs((await general.boundingBox()).width - (print ? 25 : 40)) < 0.5);
         if (await efsrt.count()) assert(Math.abs((await efsrt.boundingBox()).width - (print ? 25 : 40)) < 0.5);
@@ -201,8 +204,9 @@ const mocks = {
       }
       await page.goto('http://127.0.0.1:3001/?unitAverages&print');
       await page.locator('[data-registro-unit-average-key="201:1"]').waitFor();
-      assert.equal(await page.locator('.summary-header').filter({ hasText: /^Promedio General$/ }).count(), 0, 'Printed general average is hidden by default');
+      assert.equal(await page.locator('.summary-header').filter({ hasText: /^PROMEDIO GENERAL$/ }).count(), 0, 'Printed general average is hidden by default');
       assert.equal(await page.locator('.summary-header').filter({ hasText: /^EFSRT\/PPP$/ }).count(), 1, 'Printed EFSRT is enabled by default');
+      assert.equal(await page.locator('.summary-header').filter({ hasText: /^Puntaje$/ }).count(), 0, 'Printed score is hidden by default');
       assert.deepEqual(errors, []);
       console.log('Opciones de resumen: pantalla e impresion independientes, valores predeterminados, reglas ocupacionales y columnas alineadas correctos.');
       return;
@@ -1233,7 +1237,7 @@ const mocks = {
     }
     await page.goto('http://127.0.0.1:3001/?printLayout&dense');
     await page.locator('.indicator-header').first().waitFor();
-    await page.getByRole('button', { name: 'Config...', exact: true }).click();
+    await page.getByRole('button', { name: 'CONFIGURAR..', exact: true }).click();
     await page.getByRole('dialog').getByRole('combobox').click();
     await page.getByRole('option', { name: 'Vertical', exact: true }).click();
     await page.getByLabel('Izquierdo', { exact: true }).fill('2');

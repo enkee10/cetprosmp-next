@@ -21,7 +21,13 @@ const mocks = {
   '@/hooks/useIntranetPermissions': "export const useIntranetPermissions=()=>({can:()=>true,loading:false});",
   'firebase/functions': `export const httpsCallable=(_,name)=>async input=>{
     window.calls.push({name,input});
-    if(name==='listCertificadosTitulosOptions')return{data:structuredClone(window.fixture)};
+    if(name==='listCertificadosTitulosOptions'){
+      const data=structuredClone(window.fixture);
+      if(new URLSearchParams(location.search).has('filtro')&&input.tipoDocumento==='titulo')data.estudiantes=data.estudiantes.slice(0,1);
+      if(window.deferLists)await new Promise(resolve=>window.pendingLists.push({input,resolve}));
+      if(window.failTitleList&&input.tipoDocumento==='titulo')throw Error('Fallo de listado simulado');
+      return{data};
+    }
     if(name==='generateCertificadosTitulos'){
       window.fixture.documentos=window.originalDocuments.map(row=>({...row,generadoEn:'2026-12-06T23:00:00Z'}));return{data:{total:1}};
     }
@@ -36,7 +42,7 @@ const mocks = {
   };`,
 };
 (async () => {
-  const bundle = await build({ stdin: { contents: `import React from'react';import{createRoot}from'react-dom/client';import View from'./src/app/(aplicacion)/intranet/reportes/certificados-titulos/page';window.fixture=new URLSearchParams(location.search).has('lote')?${JSON.stringify(batchFixture)}:${JSON.stringify(fixture)};window.originalDocuments=structuredClone(window.fixture.documentos);window.calls=[];window.opened=[];window.open=url=>window.opened.push(url);createRoot(document.getElementById('root')).render(<View/>);`, resolveDir: root, loader: 'tsx' },
+  const bundle = await build({ stdin: { contents: `import React from'react';import{createRoot}from'react-dom/client';import View from'./src/app/(aplicacion)/intranet/reportes/certificados-titulos/page';window.fixture=new URLSearchParams(location.search).has('lote')||new URLSearchParams(location.search).has('filtro')?${JSON.stringify(batchFixture)}:${JSON.stringify(fixture)};window.originalDocuments=structuredClone(window.fixture.documentos);window.calls=[];window.opened=[];window.open=url=>window.opened.push(url);createRoot(document.getElementById('root')).render(<View/>);`, resolveDir: root, loader: 'tsx' },
     bundle: true, write: false, jsx: 'automatic', format: 'iife', define: { 'process.env.NODE_ENV': '"development"' }, plugins: [{ name: 'fixtures', setup(builder) {
       builder.onResolve({ filter: /.*/ }, args => mocks[args.path] ? { path: args.path, namespace: 'mock' } : undefined);
       builder.onLoad({ filter: /.*/, namespace: 'mock' }, args => ({ contents: mocks[args.path], loader: 'tsx', resolveDir: root }));
@@ -106,6 +112,35 @@ const mocks = {
     ] });
     assert.match(page.url(), /\?lote=1$/);
     assert.deepEqual(await page.evaluate(() => window.opened), []);
+
+    const selectDocument = async name => {
+      await page.getByRole('combobox', { name: 'Documento' }).click();
+      await page.getByRole('option', { name, exact: true }).click();
+    };
+    const waitForRows = count => page.waitForFunction(expected => document.querySelectorAll('.MuiDataGrid-row[data-id]').length === expected, count);
+    await page.goto('http://127.0.0.1:3001/?filtro=1');
+    await waitForRows(2);
+    await selectDocument('Titulo');
+    await waitForRows(1);
+    assert.equal(await page.evaluate(() => window.calls.filter(call => call.name === 'listCertificadosTitulosOptions').at(-1).input.tipoDocumento), 'titulo');
+    await selectDocument('Certificado');
+    await waitForRows(2);
+    await page.evaluate(() => { window.deferLists = true; window.pendingLists = []; });
+    await selectDocument('Titulo');
+    await page.waitForFunction(() => window.pendingLists.length === 1);
+    await selectDocument('Certificado');
+    await page.waitForFunction(() => window.pendingLists.length === 2);
+    await page.evaluate(() => window.pendingLists[1].resolve());
+    await waitForRows(2);
+    await page.evaluate(() => { window.deferLists = false; window.pendingLists[0].resolve(); });
+    await page.waitForTimeout(100);
+    assert.equal(await page.locator('.MuiDataGrid-row[data-id]').count(), 2, 'A late title response cannot overwrite the certificate list');
+    await page.evaluate(() => { window.failTitleList = true; });
+    await selectDocument('Titulo');
+    await page.getByText('No se pudieron cargar los certificados y titulos.', { exact: true }).waitFor();
+    await waitForRows(0);
+    await selectDocument('Certificado');
+    await waitForRows(2);
     assert.deepEqual(errors, []);
     console.log('Navegador: títulos y descarga real de Word unido, con indicador durante la espera y sin ventana emergente.');
   } finally { await browser.close(); }

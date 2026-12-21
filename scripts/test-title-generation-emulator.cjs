@@ -11,13 +11,17 @@ const req = require('node:module').createRequire(path.resolve(__dirname, '../fun
 const { dataConnect } = require('../functions/lib/modules/core/dataConnectCore.js');
 const { generateCertificadosTitulos, deleteTitulo } = require('../functions/lib/modules/reportes/handlers.js');
 const { readTitleDocuments } = require('../functions/lib/modules/reportes/titleDocuments.js');
+const { approvedTitleCandidates } = require('../functions/lib/modules/reportes/titleEligibility.js');
 const { getStorage } = req('firebase-admin/storage');
 const { PDFDocument } = req('pdf-lib');
 const JSZip = req('jszip');
 const id = 2_001_000_000 + Math.floor(Math.random() * 1000000);
 const context = { auth: { uid: 'synthetic-title-local-test', token: { level: 600, roleId: 600 } } };
 const input = { tipoDocumento: 'titulo', items: [{ grupoModuloId: id, moduloEstudianteId: id }] };
-const query = async source => (await dataConnect.executeGraphql(source, { variables: { id, next: id + 1 } })).data;
+const eligibilityOnly = process.argv.includes('--eligibility-only');
+const query = async source => (await dataConnect.executeGraphql(source, {
+  variables: Object.fromEntries(Object.entries({ id, next: id + 1 }).filter(([name]) => new RegExp(`\\$${name}\\b`).test(source))),
+})).data;
 async function main() {
   await assert.rejects(generateCertificadosTitulos.run(input, {}), error => error.code === 'unauthenticated');
   await assert.rejects(deleteTitulo.run({ grupoModuloId: id, moduloEstudianteId: id, documentoId: 1 }, {}), error => error.code === 'unauthenticated');
@@ -38,15 +42,38 @@ async function main() {
       competenciaUnidadDidactica_insert(data:{id:$id,competenciaId:$id,unidadDidacticaId:$id})
       capacidadTerminal_insert(data:{id:$id,unidadDidacticaId:$id,descripcion:"Capacidad ficticia"})
       indicadorCapacidad_insert(data:{id:$id,capacidadTerminalId:$id,descripcion:"Indicador ficticio"})
-      user_insert(data:{id:$id,documentId:"synthetic-title-local-test",nombre:"ANA",apellidoPaterno:"PRUEBA",apellidoMaterno:"LOCAL",username:"ANA PRUEBA LOCAL"})
+      secondCompetence:competencia_insert(data:{id:$next,moduloId:$next,nombre:"Segunda competencia de prueba",tipo:TECNICA})
+      secondUnit:unidadDidactica_insert(data:{id:$next,nombre:"Segunda unidad ficticia",duracion:600,creditos:30})
+      secondUnitLink:competenciaUnidadDidactica_insert(data:{id:$next,competenciaId:$next,unidadDidacticaId:$next})
+      secondCapacity:capacidadTerminal_insert(data:{id:$next,unidadDidacticaId:$next,descripcion:"Segunda capacidad ficticia"})
+      secondIndicator:indicadorCapacidad_insert(data:{id:$next,capacidadTerminalId:$next,descripcion:"Segundo indicador ficticio"})
+      user_insert(data:{id:$id,documentId:"synthetic-title-local-test",dni:"00000001",nombre:"ANA",apellidoPaterno:"PRUEBA",apellidoMaterno:"LOCAL",username:"ANA PRUEBA LOCAL"})
       grupo_insert(data:{id:$id,nombreDisplay:"Grupo ficticio",semestreId:$id})
       matricula_insert(data:{id:$id,grupoId:$id,semestreId:$id,userId:$id})
       grupoModulo_insert(data:{id:$id,grupoId:$id,moduloId:$id,instancia:1})
       moduloEstudiante_insert(data:{id:$id,matriculaId:$id,moduloId:$id,grupoId:$id,grupoModuloId:$id,promedio:18})
       indicadorCapacidadEstudiante_insert(data:{id:$id,matriculaId:$id,indicadorCapacidadId:$id,promedio:18})
       efsrtPppEstudiante_insert(data:{id:$id,grupoModuloId:$id,moduloEstudianteId:$id,promedioFinal:18})
+      secondGroupModule:grupoModulo_insert(data:{id:$next,grupoId:$id,moduloId:$next,instancia:1})
+      secondStudentModule:moduloEstudiante_insert(data:{id:$next,matriculaId:$id,moduloId:$next,grupoId:$id,grupoModuloId:$next,promedio:18})
+      secondGrade:indicadorCapacidadEstudiante_insert(data:{id:$next,matriculaId:$id,indicadorCapacidadId:$next,promedio:18})
     }`);
     seeded = true;
+    const candidates = [{ grupoModuloId: id, moduloId: id, matriculaId: id, planId: id, userId: id }];
+    assert.equal((await approvedTitleCandidates(candidates)).size, 0, 'The second module still lacks EFSRT.');
+    if (!eligibilityOnly) await assert.rejects(generateCertificadosTitulos.run(input, context), error => error.code === 'failed-precondition' && /todos los módulos/.test(error.message), 'A title is blocked while another module lacks EFSRT.');
+    await query(`mutation CompleteTitleGenerationFixture($next:Int!) {
+      efsrtPppEstudiante_insert(data:{id:$next,grupoModuloId:$next,moduloEstudianteId:$next,promedioFinal:18})
+    }`);
+    assert.deepEqual([...(await approvedTitleCandidates(candidates))], [`${id}:${id}`]);
+    if (eligibilityOnly) {
+      await query(`mutation FailTitleUnit($next:Int!) {indicadorCapacidadEstudiante_update(id:$next,data:{promedio:12})}`);
+      assert.equal((await approvedTitleCandidates(candidates)).size, 0, 'A failed unit in the other module blocks the title.');
+      await query(`mutation MissingTitleUnit($next:Int!) {indicadorCapacidadEstudiante_update(id:$next,data:{promedio:null})}`);
+      assert.equal((await approvedTitleCandidates(candidates)).size, 0, 'An incomplete unit in the other module blocks the title.');
+      console.log('Emulador local: consultas reales de programa completo, EFSRT faltante, unidades aprobadas, desaprobadas e incompletas: correctos.');
+      return;
+    }
     const generated = await generateCertificadosTitulos.run(input, context);
     assert.equal(generated.total, 1);
     assert.equal(generated.documentos.length, 2);
@@ -85,9 +112,14 @@ async function main() {
       if (current.length) await deleteTitulo.run({ grupoModuloId: id, moduloEstudianteId: id, documentoId: current[0].id, generadoEn: current[0].generadoEn }, context);
       await query(`mutation RemoveTitleGenerationFixture($id:Int!,$next:Int!) @transaction {
         efsrtPppEstudiante_delete(id:$id) indicadorCapacidadEstudiante_delete(id:$id)
+        secondPractice:efsrtPppEstudiante_delete(id:$next) secondGrade:indicadorCapacidadEstudiante_delete(id:$next)
+        secondStudentModule:moduloEstudiante_delete(id:$next) secondGroupModule:grupoModulo_delete(id:$next)
         moduloEstudiante_delete(id:$id) grupoModulo_delete(id:$id) matricula_delete(id:$id) grupo_delete(id:$id) user_delete(id:$id)
+        secondIndicator:indicadorCapacidad_delete(id:$next) secondCapacity:capacidadTerminal_delete(id:$next)
+        secondUnitLink:competenciaUnidadDidactica_delete(id:$next) secondUnit:unidadDidactica_delete(id:$next) secondCompetence:competencia_delete(id:$next)
         indicadorCapacidad_delete(id:$id) capacidadTerminal_delete(id:$id) competenciaUnidadDidactica_delete(id:$id) unidadDidactica_delete(id:$id) competencia_delete(id:$id)
         planModulo_delete(id:$id) secondLink:planModulo_delete(id:$next) modulo_delete(id:$id) secondModule:modulo_delete(id:$next)
+        planSemestre_deleteMany(where:{planId:{eq:$id}})
         plan_delete(id:$id) carrera_delete(id:$id) tipoCarrera_delete(id:$id) semestre_delete(id:$id)
       }`);
     }

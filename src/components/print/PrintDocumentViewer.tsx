@@ -223,7 +223,7 @@ export default function PrintDocumentViewer({
           onClick={openPrintSettings}
           sx={{ flexShrink: 0, minHeight: 40, whiteSpace: 'nowrap' }}
         >
-          Config...
+          CONFIGURAR..
         </Button>
         {filters}
         <span>

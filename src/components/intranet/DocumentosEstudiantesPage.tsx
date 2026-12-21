@@ -5,7 +5,7 @@ import { formatDateTimeInAppTimeZone } from '@/lib/dateOnly';
 import { useCurrentSemestresFilter } from '@/hooks/useCurrentSemestreFilter';
 import { useAppSettings } from '@/hooks/useAppSettings';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Box,
   Button,
@@ -163,6 +163,8 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
   const [estudiantes, setEstudiantes] = useState<OptionsResponse['estudiantes']>([]);
   const [documentos, setDocumentos] = useState<CertificadoTituloDocumento[]>([]);
   const [tipoDocumento, setTipoDocumento] = useState<TipoDocumento>(diplomas ? 'diploma' : 'certificado');
+  const [loadedTipoDocumento, setLoadedTipoDocumento] = useState<TipoDocumento | null>(null);
+  const optionsRequest = useRef(0);
   const [semestreIds, setSemestreIds] = useCurrentSemestresFilter();
   const [grupoModuloIds, setGrupoModuloIds] = useState<number[]>([]);
   const [selectionModel, setSelectionModel] = useState<GridRowSelectionModel>(createEmptySelectionModel);
@@ -179,15 +181,18 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
   const refreshForEfsrtSetting = !diplomas && settings.general.mostrarCertificadosSinEfsrt;
 
   const loadOptions = useCallback(async () => {
+    const request = ++optionsRequest.current;
     setLoadingOptions(true);
+    setLoadedTipoDocumento(null);
     setMessage('');
     try {
-      const listCertificadosTitulosOptions = httpsCallable<{ tipoDocumento: 'diploma' } | undefined, OptionsResponse>(
+      const listCertificadosTitulosOptions = httpsCallable<{ tipoDocumento: TipoDocumento }, OptionsResponse>(
         functions,
         'listCertificadosTitulosOptions',
         { timeout: 180000 },
       );
-      const result = await listCertificadosTitulosOptions(diplomas ? { tipoDocumento: 'diploma' } : undefined);
+      const result = await listCertificadosTitulosOptions({ tipoDocumento });
+      if (request !== optionsRequest.current) return;
       const nextEstudiantes = result.data.estudiantes || [];
       const semestreIdsConRegistros = new Set(
         nextEstudiantes
@@ -199,17 +204,19 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
       setGrupoModulos(result.data.grupoModulos || []);
       setEstudiantes(nextEstudiantes);
       setDocumentos(result.data.documentos || []);
+      setLoadedTipoDocumento(tipoDocumento);
 
     } catch (err) {
+      if (request !== optionsRequest.current) return;
       console.error('Error loading certificados y titulos:', err);
       setMessage(diplomas ? 'No se pudieron cargar los diplomas.' : 'No se pudieron cargar los certificados y titulos.');
       setMessageSeverity('error');
     } finally {
-      setLoadingOptions(false);
+      if (request === optionsRequest.current) setLoadingOptions(false);
     }
   // La configuración de EFSRT actualiza únicamente el listado de certificados y títulos.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentSemestreId, diplomas, refreshForEfsrtSetting]);
+  }, [currentSemestreId, diplomas, refreshForEfsrtSetting, tipoDocumento]);
 
   useEffect(() => {
     if (permissionsLoading) return;
@@ -244,7 +251,7 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
 
   const rows = useMemo<CertificadoTituloRow[]>(() => {
     const orderById = new Map(selectionOrder.map((id, index) => [id, index + 1]));
-    return (estudiantes || [])
+    return (loadedTipoDocumento === tipoDocumento ? estudiantes || [] : [])
       .filter((item) => !semestreIds.length || (item.semestreId && semestreIds.includes(item.semestreId)))
       .filter((item) => !grupoModuloIds.length || grupoModuloIds.includes(item.grupoModuloId))
       .map((item) => {
@@ -260,7 +267,7 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
           generadoEnText: formatDateTime(documento?.generadoEn),
         };
       });
-  }, [documentoByKey, estudiantes, grupoModuloIds, resolucionByKey, selectionOrder, semestreIds, tipoDocumento]);
+  }, [documentoByKey, estudiantes, grupoModuloIds, loadedTipoDocumento, resolucionByKey, selectionOrder, semestreIds, tipoDocumento]);
 
   const selectedRows = useMemo(
     () => selectionOrder.map((id) => rows.find((row) => row.id === id)).filter((row): row is CertificadoTituloRow => Boolean(row)),

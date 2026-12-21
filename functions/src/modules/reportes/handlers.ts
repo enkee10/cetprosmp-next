@@ -1,4 +1,5 @@
 import { approvedCertificateCandidates, CERTIFICATES_WITHOUT_EFSRT_KEY } from "./certificateEligibility.js";
+import { approvedTitleCandidates } from "./titleEligibility.js";
 import { nombreConTransitabilidad, nombreSinMarcaTransitabilidad } from '../core/transitabilidad.js';
 import { dayInAppTimeZone, getDateOnlyParts, toDateOnlyInputValue, ageInAppTimeZone } from "../../shared/appDateTime.js";
 import { nombreGrupoDocumento, nombreTurnoDocumento } from "../../shared/turnoDocumento.js";
@@ -753,6 +754,7 @@ const REPORT_GROUP_FRAGMENT = `
           titulo
           tituloComercial
           plan {
+            id
             carrera {
               id
               nombre
@@ -2938,8 +2940,8 @@ function buildCertificateTokens(
   };
 }
 
-async function buildCertificadoTituloRows() {
-  const sinEfsrt = await getBooleanAppSetting(CERTIFICATES_WITHOUT_EFSRT_KEY, false);
+async function buildCertificadoTituloRows(titulo = false) {
+  const sinEfsrt = !titulo && await getBooleanAppSetting(CERTIFICATES_WITHOUT_EFSRT_KEY, false);
   const [response, semestreConsultaIds] = await Promise.all([
     dataConnect.executeGraphql<{
       semestres: ReporteSemestre[];
@@ -2967,8 +2969,11 @@ async function buildCertificadoTituloRows() {
     if (allowedSemestreIds && !allowedSemestreIds.has(Number(item.grupoModulo.grupo?.semestreId))) return false;
     return sinEfsrt || (typeof item.promedioFinal === "number" && Number.isFinite(item.promedioFinal) && item.promedioFinal >= 13);
   });
+  const approvedCandidates = titulo
+    ? await filterApprovedTitleStudents(eligibleCandidates)
+    : await filterApprovedDocumentStudents(eligibleCandidates);
   return formatDocumentOptions(
-    await filterApprovedDocumentStudents(eligibleCandidates),
+    approvedCandidates,
     (response.data.semestres ?? []).filter(semestre => !allowedSemestreIds || allowedSemestreIds.has(semestre.id)),
     response.data.certificadoTituloDocumentos ?? [],
   );
@@ -2978,6 +2983,20 @@ type EligibleDocumentStudent = ReportStudentCandidate & {
   grupoModulo: ReporteGrupoModuloOption;
   moduloEstudiante: ReportStudentOption;
 };
+
+async function filterApprovedTitleStudents(candidates: ReportStudentCandidate[]) {
+  const complete = candidates.filter((item): item is EligibleDocumentStudent => Boolean(
+    item.grupoModulo?.modulo?.plan?.id && item.grupoModulo.grupo?.semestreId
+    && item.moduloEstudiante?.matricula?.user?.id && !item.moduloEstudiante.matricula.archivado
+    && !usesOpcionOcupacionalRules(item.grupoModulo.modulo.plan.carrera?.tipoCarrera?.nombre),
+  ));
+  const approved = await approvedTitleCandidates(complete.map(item => ({
+    grupoModuloId: item.grupoModuloId, moduloId: item.grupoModulo.modulo!.id,
+    matriculaId: item.moduloEstudiante.matriculaId, planId: item.grupoModulo.modulo!.plan!.id!,
+    userId: item.moduloEstudiante.matricula!.user!.id,
+  })));
+  return complete.filter(item => approved.has(`${item.grupoModuloId}:${item.moduloEstudiante.matriculaId}`));
+}
 
 async function filterApprovedDocumentStudents(candidates: ReportStudentCandidate[]) {
   const complete = candidates.filter((item): item is EligibleDocumentStudent =>
@@ -3336,17 +3355,18 @@ async function generateTituloPrograma(templates: Buffer[], input: {
   if (data.opcionOcupacional) throw new https.HttpsError("failed-precondition", "Las plantillas de títulos corresponden a Programas de Estudios.");
   const student = data.estudiantes.find(row => row.id === input.moduloEstudianteId);
   if (!student) throw new https.HttpsError("not-found", "No se encontró al estudiante en el grupo-módulo.");
-  const sinEfsrt = await getBooleanAppSetting(CERTIFICATES_WITHOUT_EFSRT_KEY, false);
-  const efsrt = efsrtPromedioMap(data).get(student.id);
-  if (!sinEfsrt && (typeof efsrt !== "number" || !Number.isFinite(efsrt) || efsrt < 13)) {
-    throw new https.HttpsError("failed-precondition", "El estudiante no tiene promedio aprobatorio en EFSRT.");
-  }
-  const approved = await approvedCertificateCandidates([{
-    grupoModuloId: input.grupoModuloId, moduloId: data.grupoModulo.moduloId,
-    semestreId: data.grupoModulo.grupo?.semestreId ?? 0, matriculaId: student.matriculaId, occupational: false,
-  }]);
-  if (!approved.has(`${input.grupoModuloId}:${student.matriculaId}`)) throw new https.HttpsError("failed-precondition", "El estudiante debe tener todas las unidades completas y aprobadas.");
   const planId = data.grupoModulo.modulo?.plan?.id;
+  const userId = student.matricula?.user?.id;
+  if (!planId || !userId || student.matricula?.archivado) {
+    throw new https.HttpsError("failed-precondition", "El estudiante debe tener una matrícula vigente y un programa de estudios registrado.");
+  }
+  const approved = await approvedTitleCandidates([{
+    grupoModuloId: input.grupoModuloId, moduloId: data.grupoModulo.moduloId,
+    matriculaId: student.matriculaId, planId, userId,
+  }]);
+  if (!approved.has(`${input.grupoModuloId}:${student.matriculaId}`)) {
+    throw new https.HttpsError("failed-precondition", "El estudiante debe aprobar todas las unidades y EFSRT/PPP de todos los módulos del programa de estudios.");
+  }
   const moduleCatalog = planId ? await dataConnect.executeGraphql<{
     planModulos: Array<{ orden?: number | null; modulo: { id: number; orden?: number | null; titulo?: string | null; horas?: number | null } }>;
     modulos: Array<{ id: number; orden?: number | null; titulo?: string | null; horas?: number | null }>;
@@ -4261,7 +4281,7 @@ export const listCertificadosTitulosOptions = runWith({ timeoutSeconds: 180, mem
 
   try {
     if (diploma) return await listDiplomaOptions();
-    return await buildCertificadoTituloRows();
+    return await buildCertificadoTituloRows(certificadoTituloTipo(data?.tipoDocumento) === "titulo");
   } catch (error) {
     if (error instanceof https.HttpsError) throw error;
     console.error("Error in listCertificadosTitulosOptions:", error);

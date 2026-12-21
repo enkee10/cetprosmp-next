@@ -71,7 +71,7 @@ const handlers = load('functions/src/modules/settings/handlers.ts', {
   assert.equal(result.settings.registroAuxiliar.mostrarBotonEditarEstudiantes, true);
   assert.equal(normalizeSettings({}).registroAuxiliar.mostrarBotonEditarEstudiantes, true);
   const capacityOptions = ['mostrarPromediosPorCapacidad', 'mostrarPromediosPorCapacidadImpresion'];
-  const summaryOptions = { mostrarPromedioGeneral: true, mostrarEfsrtPppImpresion: true, mostrarPromedioGeneralImpresion: false, mostrarPuntaje: true };
+  const summaryOptions = { mostrarPromedioGeneral: true, mostrarEfsrtPppImpresion: true, mostrarPromedioGeneralImpresion: false, mostrarPuntaje: true, mostrarPuntajeImpresion: false };
   for (const [key, enabled] of Object.entries(summaryOptions)) {
     assert.equal(defaultAppSettings.registroAuxiliar[key], enabled);
     assert.equal(result.settings.registroAuxiliar[key], enabled);

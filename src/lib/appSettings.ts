@@ -13,6 +13,7 @@ export type AppSettings = {
     mostrarPromediosPorCapacidadImpresion: boolean;
     mostrarPromedioGeneral: boolean;
     mostrarPuntaje: boolean;
+    mostrarPuntajeImpresion: boolean;
     mostrarEfsrtPppImpresion: boolean;
     mostrarPromedioGeneralImpresion: boolean;
   };
@@ -59,6 +60,7 @@ export const defaultAppSettings: AppSettings = {
     mostrarPromediosPorCapacidadImpresion: false,
     mostrarPromedioGeneral: true,
     mostrarPuntaje: true,
+    mostrarPuntajeImpresion: false,
     mostrarEfsrtPppImpresion: true,
     mostrarPromedioGeneralImpresion: false,
   },
@@ -105,6 +107,7 @@ export const normalizeSettings = (value: Partial<AppSettings> | undefined | null
     mostrarPromediosPorCapacidadImpresion: value?.registroAuxiliar?.mostrarPromediosPorCapacidadImpresion === true,
     mostrarPromedioGeneral: value?.registroAuxiliar?.mostrarPromedioGeneral !== false,
     mostrarPuntaje: value?.registroAuxiliar?.mostrarPuntaje !== false,
+    mostrarPuntajeImpresion: value?.registroAuxiliar?.mostrarPuntajeImpresion === true,
     mostrarEfsrtPppImpresion: value?.registroAuxiliar?.mostrarEfsrtPppImpresion !== false,
     mostrarPromedioGeneralImpresion: value?.registroAuxiliar?.mostrarPromedioGeneralImpresion === true,
   },

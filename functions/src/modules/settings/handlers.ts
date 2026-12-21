@@ -64,6 +64,7 @@ const REGISTRO_CAPACITY_AVERAGES_KEY = "registroAuxiliar.mostrarPromediosPorCapa
 const REGISTRO_PRINT_CAPACITY_AVERAGES_KEY = "registroAuxiliar.mostrarPromediosPorCapacidadImpresion";
 const REGISTRO_GENERAL_AVERAGE_KEY = "registroAuxiliar.mostrarPromedioGeneral";
 const REGISTRO_SCORE_KEY = "registroAuxiliar.mostrarPuntaje";
+const REGISTRO_PRINT_SCORE_KEY = "registroAuxiliar.mostrarPuntajeImpresion";
 const REGISTRO_PRINT_EFSRT_KEY = "registroAuxiliar.mostrarEfsrtPppImpresion";
 const REGISTRO_PRINT_GENERAL_AVERAGE_KEY = "registroAuxiliar.mostrarPromedioGeneralImpresion";
 
@@ -80,6 +81,7 @@ const DEFAULT_SETTINGS = {
     mostrarPromediosPorCapacidadImpresion: false,
     mostrarPromedioGeneral: true,
     mostrarPuntaje: true,
+    mostrarPuntajeImpresion: false,
     mostrarEfsrtPppImpresion: true,
     mostrarPromedioGeneralImpresion: false,
   },
@@ -196,9 +198,15 @@ const SETTING_DEFINITIONS: Record<string, SettingDefinition> = {
     valueType: "boolean",
     defaultValue: true,
   },
+  [REGISTRO_PRINT_SCORE_KEY]: {
+    section: "registroAuxiliar",
+    label: "Mostrar Puntaje en vista de impresión",
+    valueType: "boolean",
+    defaultValue: false,
+  },
   [REGISTRO_PRINT_GENERAL_AVERAGE_KEY]: {
     section: "registroAuxiliar",
-    label: "Mostrar Promedio General en vista de impresión",
+    label: "Mostrar Promedio en vista de impresión (Opción Ocupacional)",
     valueType: "boolean",
     defaultValue: false,
   },
@@ -459,6 +467,7 @@ function buildSettingsResponse(items: DataConnectAppSetting[]) {
     if (item.settingKey === REGISTRO_PRINT_CAPACITY_AVERAGES_KEY) settings.registroAuxiliar.mostrarPromediosPorCapacidadImpresion = item.boolValue === true;
     if (item.settingKey === REGISTRO_GENERAL_AVERAGE_KEY) settings.registroAuxiliar.mostrarPromedioGeneral = item.boolValue !== false;
     if (item.settingKey === REGISTRO_SCORE_KEY) settings.registroAuxiliar.mostrarPuntaje = item.boolValue !== false;
+    if (item.settingKey === REGISTRO_PRINT_SCORE_KEY) settings.registroAuxiliar.mostrarPuntajeImpresion = item.boolValue === true;
     if (item.settingKey === REGISTRO_PRINT_EFSRT_KEY) settings.registroAuxiliar.mostrarEfsrtPppImpresion = item.boolValue !== false;
     if (item.settingKey === REGISTRO_PRINT_GENERAL_AVERAGE_KEY) settings.registroAuxiliar.mostrarPromedioGeneralImpresion = item.boolValue === true;
     if (item.settingKey === HIDE_OCCUPATIONAL_CURRICULUM_KEY) settings.general.poderOcultarProgramacionOpcionesOcupacionales = item.boolValue === true;
@@ -731,6 +740,7 @@ export const saveAppSettings = https.onCall(async (data, context) => {
   const printCapacityAverages = data?.registroAuxiliar?.mostrarPromediosPorCapacidadImpresion;
   const generalAverage = data?.registroAuxiliar?.mostrarPromedioGeneral;
   const score = data?.registroAuxiliar?.mostrarPuntaje;
+  const printScore = data?.registroAuxiliar?.mostrarPuntajeImpresion;
   const printEfsrt = data?.registroAuxiliar?.mostrarEfsrtPppImpresion;
   const printGeneralAverage = data?.registroAuxiliar?.mostrarPromedioGeneralImpresion;
   const general = data?.general as Record<string, unknown> | undefined;
@@ -887,12 +897,15 @@ export const saveAppSettings = https.onCall(async (data, context) => {
       ? printCapacityAverages : (await getSettingByKey(REGISTRO_PRINT_CAPACITY_AVERAGES_KEY))?.boolValue === true;
     if (typeof generalAverage === "boolean") await upsertSetting(REGISTRO_GENERAL_AVERAGE_KEY, generalAverage);
     if (typeof score === "boolean") await upsertSetting(REGISTRO_SCORE_KEY, score);
+    if (typeof printScore === "boolean") await upsertSetting(REGISTRO_PRINT_SCORE_KEY, printScore);
     if (typeof printEfsrt === "boolean") await upsertSetting(REGISTRO_PRINT_EFSRT_KEY, printEfsrt);
     if (typeof printGeneralAverage === "boolean") await upsertSetting(REGISTRO_PRINT_GENERAL_AVERAGE_KEY, printGeneralAverage);
     const mostrarPromedioGeneral = typeof generalAverage === "boolean"
       ? generalAverage : (await getSettingByKey(REGISTRO_GENERAL_AVERAGE_KEY))?.boolValue !== false;
     const mostrarPuntaje = typeof score === "boolean"
       ? score : (await getSettingByKey(REGISTRO_SCORE_KEY))?.boolValue !== false;
+    const mostrarPuntajeImpresion = typeof printScore === "boolean"
+      ? printScore : (await getSettingByKey(REGISTRO_PRINT_SCORE_KEY))?.boolValue === true;
     const mostrarEfsrtPppImpresion = typeof printEfsrt === "boolean"
       ? printEfsrt : (await getSettingByKey(REGISTRO_PRINT_EFSRT_KEY))?.boolValue !== false;
     const mostrarPromedioGeneralImpresion = typeof printGeneralAverage === "boolean"
@@ -912,6 +925,7 @@ export const saveAppSettings = https.onCall(async (data, context) => {
           mostrarPromediosPorCapacidadImpresion,
           mostrarPromedioGeneral,
           mostrarPuntaje,
+          mostrarPuntajeImpresion,
           mostrarEfsrtPppImpresion,
           mostrarPromedioGeneralImpresion,
         },

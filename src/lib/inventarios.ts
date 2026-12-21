@@ -4,6 +4,7 @@ export type AmbienteInventario = {
   id: string;
   codigo: string;
   nombre: string;
+  piso: number;
   responsables: string[];
 };
 
@@ -39,8 +40,9 @@ export type FichaBien = {
 };
 
 export type BienInventario = FichaBien & { id: string };
-
-export function inventariosLocalesHabilitados() {
-  return process.env.NODE_ENV === 'development' &&
-    ['true', '1', 'yes', 'si'].includes(process.env.NEXT_PUBLIC_USE_FUNCTIONS_EMULATOR ?? '');
-}
+export type BienTransferencia = Pick<BienInventario, 'id' | 'denominacion' | 'codigoInterno'>;
+export type InventoryKey = { tipo: TipoInventario; inventarioId: string };
+export type BienesPage<T = BienInventario> = { bienes: T[]; siguiente: string | null };
+export type FichaInventario = {
+  nombre: string; codigo?: string; piso?: number; responsables?: string[]; ambienteIds?: string[];
+};

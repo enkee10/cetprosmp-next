@@ -36,7 +36,6 @@ import SettingsApplicationsIcon from '@mui/icons-material/SettingsApplications';
 import TuneIcon from '@mui/icons-material/Tune';
 import TrackChangesIcon from '@mui/icons-material/TrackChanges';
 import ViewModuleIcon from '@mui/icons-material/ViewModule';
-import { inventariosLocalesHabilitados } from '@/lib/inventarios';
 import FullCustomAccordion, {
   CustomList,
 } from '../FullCustomAccordion/FullCustomAccordion2';
@@ -133,12 +132,17 @@ export const menuSections: IntranetMenuSection[] = [
       { id: 'estructura-academica', title: 'Programaci\u00f3n Curricular', path: '/intranet/estructura-academica', icon: <AccountTreeIcon /> },
       { id: 'matriculas', title: 'Matr\u00edculas', path: '/intranet/matriculas', icon: <AssignmentIcon /> },
       { id: 'registro-auxiliar', title: 'Registro Auxiliar', path: '/intranet/registro-auxiliar', icon: <FactCheckIcon /> },
-      ...(inventariosLocalesHabilitados() ? [
-        { id: 'inventarios', title: 'Inventarios', path: '/intranet/inventarios', icon: <Inventory2OutlinedIcon /> },
-      ] : []),
       { id: 'personal', title: 'Personal', path: '/intranet/personal', icon: <PeopleIcon /> },
       { id: 'users', title: 'Users', path: '/intranet/users', icon: <PeopleIcon /> },
       { id: 'roles', title: 'Roles', path: '/intranet/roles', icon: <LockPersonIcon /> },
+    ],
+  },
+  {
+    id: 'inventarios',
+    title: 'Inventarios',
+    icon: <Inventory2OutlinedIcon />,
+    items: [
+      { id: 'inventarios', title: 'Ambientes', path: '/intranet/inventarios', icon: <BusinessIcon /> },
     ],
   },
   {

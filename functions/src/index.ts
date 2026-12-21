@@ -4,6 +4,10 @@ export {
   listInventarioCatalogo,
   listInventarioBienes,
   saveInventarioBien,
+  updateInventario,
+  createInventarioAmbiente,
+  deleteInventario,
+  transferInventarioBienes,
 } from "./modules/inventarios/handlers.js";
 export { reassignEstructuraAcademicaItem } from "./modules/academico/curricularReassignment.js";
 export {

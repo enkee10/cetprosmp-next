@@ -4,8 +4,8 @@ import { isCalendarPeriodActive } from '@/lib/dateOnly';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import AutoDismissAlert from '@/components/intranet/AutoDismissAlert';
+import PersonalAvatar from '@/components/intranet/PersonalAvatar';
 import {
-  Avatar,
   Box,
   Button,
   CircularProgress,
@@ -475,36 +475,7 @@ export default function PersonalPage() {
         filterable: false,
         renderCell: (params) => {
           const row = params.row as Personal;
-          const avatarSrc = row.avatar?.trim() || undefined;
-          return (
-            <Box
-              sx={{
-                width: '100%',
-                height: '100%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                py: 0,
-              }}
-            >
-              <Avatar
-                src={avatarSrc}
-                alt={row.userUsername || 'Personal'}
-                sx={{
-                  width: 48,
-                  height: 48,
-                  fontSize: 16,
-                  fontWeight: 700,
-                  color: '#ffffff',
-                  bgcolor: 'transparent',
-                  background: 'linear-gradient(180deg, #8fd8ff 0%, #ffffff 100%)',
-                }}
-                imgProps={{ referrerPolicy: 'no-referrer', style: { objectFit: 'contain' } }}
-              >
-                {(row.userUsername || 'P').trim().slice(0, 1).toUpperCase()}
-              </Avatar>
-            </Box>
-          );
+          return <PersonalAvatar src={row.avatar} nombre={row.userUsername} />;
         },
       },
       {

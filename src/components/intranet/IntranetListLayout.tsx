@@ -61,7 +61,12 @@ const IntranetListLayout: React.FC<IntranetListLayoutProps> = ({
         )}
       </Box>
 
-      {showToolbar && <Box sx={{ px: 2, py: 1 }}>
+      {showToolbar && <Box sx={{
+        px: 2, py: 1,
+        // Match the height of a standard outlined toolbar button (e.g. Usuarios).
+        '& .MuiTabs-root': { minHeight: '36.5px' },
+        '& .MuiTab-root': { minHeight: '36.5px', py: 0 },
+      }}>
         <Box
           sx={{
             display: 'flex',

@@ -116,7 +116,7 @@ export default function FichaBienDialog({ ambientes, ambienteInicial, bien, solo
             <Box sx={{
               display: 'grid', gap: 2, gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' },
             }}>
-              <TextField label="Denominación" required fullWidth disabled={disabled} value={ficha.denominacion}
+              <TextField label="Descripción" required fullWidth disabled={disabled} value={ficha.denominacion}
                 onChange={event => change('denominacion', event.target.value)} slotProps={{ htmlInput: { maxLength: 160 } }}
                 sx={{ gridColumn: '1 / -1' }} />
               <TextField label="Código interno" required disabled={disabled} value={ficha.codigoInterno}

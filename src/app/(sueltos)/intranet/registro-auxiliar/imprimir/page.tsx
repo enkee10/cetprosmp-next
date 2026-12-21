@@ -223,7 +223,6 @@ const FIXED_COLUMNS = [
 ];
 const STUDENT_ROW_HEIGHT_PX = 14;
 const MODULE_INFO_HEIGHT_PX = 84;
-const PAGE_NUMBER_HEIGHT_PX = 18;
 const UNIT_HEADER_HEIGHT_PX = REGISTRO_PRINT_SIZES.unitHeightPx;
 const PX_TO_MM = PRINT_PX_TO_MM;
 const selectMenuProps = {
@@ -705,10 +704,11 @@ export default function RegistroAuxiliarPrintPage() {
     let pageCounter = 0;
     return pages.flatMap((page, horizontalPageIndex) => {
       const measured = measuredPageHeights[horizontalPageIndex];
+      // Page numbers are positioned above the table; reserve only border rounding.
       const studentsPerPage = Math.max(1, Math.floor((printableHeightPx
         - (measured?.info ?? MODULE_INFO_HEIGHT_PX)
         - Math.max(measured?.header ?? 0, page.headerHeightPx)
-        - PAGE_NUMBER_HEIGHT_PX - 2) / (measured?.row ?? STUDENT_ROW_HEIGHT_PX)));
+        - 2) / (measured?.row ?? STUDENT_ROW_HEIGHT_PX)));
       const studentChunks = chunkStudents(students, studentsPerPage);
       return studentChunks.map((chunk, verticalPageIndex) => ({
         ...page, students: chunk, pageIndex: pageCounter++, horizontalPageIndex, verticalPageIndex,

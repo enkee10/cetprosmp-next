@@ -119,6 +119,58 @@ const mocks = {
     const cell = (student, indicator) => page.locator(`[data-nota-key="${student}:${indicator}"]`);
     const resolveSave = async index => page.evaluate(index => { const request = window.requests[index]; request.resolve({ saved: request.input.notas.length, efsrtPppSaved: request.input.efsrtPppPromedios.length }); }, index);
     const noReload = async () => assert.equal(await page.evaluate(() => window.calls.filter(call => call.name === 'getRegistroAuxiliar').length), 1);
+    if (process.argv.includes('--print-pagination-only')) {
+      const reports = [];
+      for (const query of ['print&manyStudents', 'printLayout&manyStudents&capPrint', 'printLayout&occupational&manyStudents&capPrint']) {
+        for (const [orientation, top, bottom] of [['landscape', 2, 1], ['landscape', 1, 0.5], ['portrait', 2, 1]]) {
+          await page.goto(`http://127.0.0.1:3001/?${query}`);
+          await page.locator('.indicator-header').first().waitFor();
+          await page.getByRole('button', { name: 'Config...', exact: true }).click();
+          const dialog = page.getByRole('dialog');
+          if (orientation === 'portrait') {
+            await dialog.getByRole('combobox').click();
+            await page.getByRole('option', { name: 'Vertical', exact: true }).click();
+          }
+          await dialog.getByLabel('Superior', { exact: true }).fill(String(top));
+          await dialog.getByLabel('Inferior', { exact: true }).fill(String(bottom));
+          await dialog.getByRole('button', { name: 'Aceptar', exact: true }).click();
+          for (const media of ['screen', 'print']) {
+            await page.emulateMedia({ media });
+            await page.evaluate(async () => { await document.fonts.ready; for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame); });
+            const geometry = await page.locator('.print-page').evaluateAll(pages => pages.map(page => {
+              const inner = page.querySelector('.print-page-inner').getBoundingClientRect();
+              const rows = [...page.querySelectorAll('tbody tr')];
+              return { horizontal: Number(page.dataset.printHorizontalPage), vertical: Number(page.dataset.printVerticalPage),
+                students: rows.map(row => Number(row.querySelector('td').textContent)),
+                free: inner.bottom - rows.at(-1).getBoundingClientRect().bottom,
+                rowHeight: Math.max(...rows.map(row => row.getBoundingClientRect().height)) };
+            }));
+            for (const printed of geometry) {
+              assert(printed.free >= -0.1, 'Every complete row stays inside the configured bottom margin');
+              if (geometry.some(p => p.horizontal === printed.horizontal && p.vertical > printed.vertical)) {
+                assert(printed.free < printed.rowHeight + 2.1, `A full page must not leave room for another complete student: ${JSON.stringify(printed)}`);
+              }
+            }
+            for (const horizontal of new Set(geometry.map(p => p.horizontal))) {
+              assert.deepEqual(geometry.filter(p => p.horizontal === horizontal).flatMap(p => p.students), Array.from({ length: 90 }, (_, i) => i + 1), 'Every student appears once and in order within each horizontal section');
+            }
+            if (query === 'print&manyStudents' && orientation === 'landscape' && top === 2) {
+              assert.equal(geometry[0].students.length, 24, 'The default layout uses the two rows previously reserved unnecessarily');
+            }
+            if (media === 'print') {
+              const pdf = await PDFDocument.load(await page.pdf({ preferCSSPageSize: true, printBackground: true, scale: 1 }));
+              assert.equal(pdf.getPageCount(), geometry.length, 'Printing adds no unexpected or blank pages');
+            }
+            reports.push({ query, orientation, top, bottom, media, pages: geometry.length, firstPageRows: geometry[0].students.length, firstPageFreePx: geometry[0].free });
+          }
+          await page.emulateMedia({ media: 'screen' });
+        }
+      }
+      assert.deepEqual(errors, []);
+      fs.writeFileSync(path.join(root, '.tmp/registro-print-pagination-check.json'), JSON.stringify(reports, null, 2));
+      console.log('Impresion: maximo de filas completas por pagina, margenes, ambas orientaciones, orden de estudiantes y PDF correctos.');
+      return;
+    }
     if (process.argv.includes('--summary-options-only')) {
       for (const occupational of [false, true]) for (const print of [false, true]) for (let mask = 0; mask < 16; mask++) {
         const screenGeneral = !!(mask & 1), printEfsrt = !!(mask & 2), printGeneral = !!(mask & 4), screenScore = !!(mask & 8);

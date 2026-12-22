@@ -7966,6 +7966,14 @@ input CertificadoTituloDocumento_Data {
   """
   moduloEstudiante: ModuloEstudiante_Key @fdc_forbiddenInVariables
   """
+  ✨ Generated from Field `CertificadoTituloDocumento`.`codigoInstitucional` of type `String`
+  """
+  codigoInstitucional: String
+  """
+  ✨ `_expr` server value variant of `codigoInstitucional` (✨ Generated from Field `CertificadoTituloDocumento`.`codigoInstitucional` of type `String`)
+  """
+  codigoInstitucional_expr: String_Expr @fdc_forbiddenInVariables
+  """
   ✨ Generated from Field `CertificadoTituloDocumento`.`excelPath` of type `String`
   """
   excelPath: String
@@ -8079,6 +8087,10 @@ input CertificadoTituloDocumento_Filter {
   """
   moduloEstudiante: ModuloEstudiante_Filter
   """
+  ✨ Generated from Field `CertificadoTituloDocumento`.`codigoInstitucional` of type `String`
+  """
+  codigoInstitucional: String_Filter
+  """
   ✨ Generated from Field `CertificadoTituloDocumento`.`excelPath` of type `String`
   """
   excelPath: String_Filter
@@ -8148,6 +8160,10 @@ input CertificadoTituloDocumento_Having {
   ✨ Generated from Field `CertificadoTituloDocumento`.`_count` of type `Int!`
   """
   _count: Int_Filter
+  """
+  ✨ Generated from Field `CertificadoTituloDocumento`.`codigoInstitucional_count` of type `Int!`
+  """
+  codigoInstitucional_count: Int_Filter
   """
   ✨ Generated from Field `CertificadoTituloDocumento`.`excelPath_count` of type `Int!`
   """
@@ -8316,6 +8332,10 @@ input CertificadoTituloDocumento_Order {
   """
   moduloEstudiante: ModuloEstudiante_Order
   """
+  ✨ Generated from Field `CertificadoTituloDocumento`.`codigoInstitucional` of type `String`
+  """
+  codigoInstitucional: OrderDirection
+  """
   ✨ Generated from Field `CertificadoTituloDocumento`.`excelPath` of type `String`
   """
   excelPath: OrderDirection
@@ -8351,6 +8371,10 @@ input CertificadoTituloDocumento_Order {
   ✨ Generated from Field `CertificadoTituloDocumento`.`_count` of type `Int!`
   """
   _count: OrderDirection
+  """
+  ✨ Generated from Field `CertificadoTituloDocumento`.`codigoInstitucional_count` of type `Int!`
+  """
+  codigoInstitucional_count: OrderDirection
   """
   ✨ Generated from Field `CertificadoTituloDocumento`.`excelPath_count` of type `Int!`
   """

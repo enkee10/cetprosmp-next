@@ -6,6 +6,7 @@ export const TITLE_DOCUMENT_CHANGED = "El título o su resolución cambiaron. Ac
 export type TitleDocument = {
   id: number; tipoDocumento: string; grupoModuloId: number; moduloEstudianteId: number;
   numeroTitulo?: number | null;
+  codigoInstitucional?: string | null;
   semestreCodigo?: string | null; pdfPath?: string | null; pdfUrl?: string | null;
   excelPath?: string | null; excelUrl?: string | null; generadoEn?: string | null;
 };
@@ -15,7 +16,7 @@ export async function readTitleDocuments(grupoModuloId: number, moduloEstudiante
   const { data } = await dataConnect.executeGraphql<{ certificadoTituloDocumentos: TitleDocument[] }, { grupoModuloId: number; moduloEstudianteId: number }>(`
     query ReadTitleDocuments($grupoModuloId:Int!, $moduloEstudianteId:Int!) {
       certificadoTituloDocumentos(where:{grupoModuloId:{eq:$grupoModuloId},moduloEstudianteId:{eq:$moduloEstudianteId},tipoDocumento:{in:["titulo","resolucion-expedito"]}},limit:2) {
-        id tipoDocumento grupoModuloId moduloEstudianteId numeroTitulo semestreCodigo pdfPath pdfUrl excelPath excelUrl generadoEn
+        id tipoDocumento grupoModuloId moduloEstudianteId numeroTitulo codigoInstitucional semestreCodigo pdfPath pdfUrl excelPath excelUrl generadoEn
       }
     }`, { variables: { grupoModuloId, moduloEstudianteId } });
   return data.certificadoTituloDocumentos;
@@ -43,7 +44,7 @@ export async function saveTitleDocuments(documents: PreparedTitleDocument[], pre
   const variables: Record<string, unknown> = {};
   const statements = documents.map((document, index) => {
     const alias = `doc${index}`;
-    definitions.push(`$${alias}:CertificadoTituloDocumento_Data! @allow(fields:"tipoDocumento grupoModuloId moduloEstudianteId numeroTitulo semestreCodigo pdfPath pdfUrl excelPath excelUrl generadoEn")`);
+    definitions.push(`$${alias}:CertificadoTituloDocumento_Data! @allow(fields:"tipoDocumento grupoModuloId moduloEstudianteId numeroTitulo codigoInstitucional semestreCodigo pdfPath pdfUrl excelPath excelUrl generadoEn")`);
     variables[alias] = document;
     const current = previous.find(row => row.tipoDocumento === document.tipoDocumento);
     return current

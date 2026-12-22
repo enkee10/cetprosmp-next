@@ -66,6 +66,7 @@ type GrupoModuloOption = {
 type CertificadoTituloDocumento = {
   id: number;
   tipoDocumento: string;
+  codigoInstitucional?: string | null;
   semestreCodigo?: string | null;
   grupoModuloId: number;
   moduloEstudianteId: number;
@@ -85,6 +86,7 @@ type CertificadoTituloRow = {
   semestreTitulo?: string | null;
   semestreCodigo: string;
   estudianteNombre: string;
+  dni?: string | null;
   grupoModuloNombre: string;
   moduloNombre: string;
   promedioFinal: number | null;
@@ -262,7 +264,9 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
           selectionOrder: orderById.get(item.id) ?? null,
           documento,
           resolucion,
-          codigoInstitucional: tipoDocumento === 'certificado' && documento ? item.codigoInstitucional : null,
+          codigoInstitucional: documento
+            ? (tipoDocumento === 'certificado' ? item.codigoInstitucional : null) ?? documento.codigoInstitucional ?? null
+            : null,
           generado: Boolean(documento?.pdfUrl && documento?.excelUrl && (tipoDocumento !== 'titulo' || (resolucion?.pdfUrl && resolucion?.excelUrl))),
           generadoEnText: formatDateTime(documento?.generadoEn),
         };
@@ -418,6 +422,7 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
         )
       ),
     },
+    ...(!diplomas ? [{ field: 'dni', headerName: 'DNI', width: 110 }] : []),
     {
       field: 'grupoModuloNombre',
       headerName: 'Grupo-modulo',
@@ -443,6 +448,8 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
       field: 'codigoInstitucional',
       headerName: 'Registro',
       width: 175,
+      valueFormatter: (value: string | null, row: CertificadoTituloRow) =>
+        value ?? (row.documento ? 'Sin código registrado' : ''),
     }] : []),
     {
       field: 'generadoEnText',
@@ -583,6 +590,9 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
 
         <Typography variant="caption" sx={{ display: 'block', mt: 1.25, color: 'text.secondary' }}>
           {rows.length} estudiantes aprobados
+          {!diplomas && selectedRows.length > 0 && (
+            <> · {selectedRows.length} {selectedRows.length === 1 ? 'seleccionado' : 'seleccionados'}</>
+          )}
         </Typography>
       </Paper>
 
@@ -592,6 +602,8 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
           columns={columns}
           getRowHeight={getRowHeight}
           checkboxSelection
+          keepNonExistentRowsSelected={!diplomas}
+          disableRowSelectionExcludeModel={!diplomas}
           loading={loadingOptions}
           rowSelectionModel={selectionModel}
           onRowSelectionModelChange={handleSelectionChange}

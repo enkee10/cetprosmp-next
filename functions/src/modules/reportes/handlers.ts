@@ -20,7 +20,7 @@ import { curricularUnitIdsInOrder as buildUnidadIds } from "../academico/curricu
 import { applyPeriodSelection } from "../planes/periodSelection.js";
 import { getDatosGeneralesGlobales } from "../datos-generales/service.js";
 import { requirePermission } from "../core/permissions.js";
-import { getConfiguredSemestreConsultaIds } from "../settings/handlers.js";
+import { getConfiguredSemestreConsultaIds, getConfiguredTitleIssueDate } from "../settings/handlers.js";
 import { combineCertificateWordDocuments, fillCertificateWord, WORD_CONTENT_TYPE, type CertificateUnitTableRow } from "./certificateWord.js";
 import {
   CERTIFICATE_DOCUMENT_CHANGED, CERTIFICATE_SEQUENCE_ATTEMPTS, deleteCertificateRecords,
@@ -259,6 +259,7 @@ type CertificadoTituloTipo = "certificado" | "titulo" | "diploma";
 type CertificadoTituloDocumento = {
   id: number;
   tipoDocumento: string;
+  codigoInstitucional?: string | null;
   semestreCodigo?: string | null;
   grupoModuloId: number;
   moduloEstudianteId: number;
@@ -711,6 +712,7 @@ const certificateOptionsQuery = () => `
     certificadoTituloDocumentos(where: { tipoDocumento: { ne: "diploma" } }, limit: 20000) {
       id
       tipoDocumento
+      codigoInstitucional
       semestreCodigo
       grupoModuloId
       moduloEstudianteId
@@ -3349,7 +3351,7 @@ async function generateCertificadoPlanEstudios(templateBuffer: Buffer, input: {
 
 async function generateTituloPrograma(templates: Buffer[], input: {
   grupoModuloId: number; moduloEstudianteId: number; pdfProvider?: ReportPdfProvider;
-  generatedAt: Date; tituloAnio?: string | null;
+  generatedAt: Date; tituloAnio?: string | null; titleIssueDate: string | null;
 }) {
   const data = await buildReporteData(input.grupoModuloId);
   if (data.opcionOcupacional) throw new https.HttpsError("failed-precondition", "Las plantillas de títulos corresponden a Programas de Estudios.");
@@ -3387,6 +3389,7 @@ async function generateTituloPrograma(templates: Buffer[], input: {
     nombres: user?.nombre, apellidoPaterno: user?.apellidoPaterno, apellidoMaterno: user?.apellidoMaterno,
     nombreCompleto: user?.username, sexo: studentSex(student), programa: getCarreraName(data.grupoModulo),
     directora: getPersonalName(data.semestre?.director), modulos, generatedAt, tituloAnio, dni,
+    titleIssueDate: input.titleIssueDate,
   };
   const fileName = certificadoFileName(data, student);
   const semestre = semestreCodigo(semestreTitulo(data));
@@ -3425,7 +3428,10 @@ async function publishTitleDocuments(templates: Buffer[], tokens: ReturnType<typ
       const editable = await uploadBuffer(`${base}.docx`, word, WORD_CONTENT_TYPE, `${fileName}.docx`);
       const pdf = await uploadBuffer(`${base}.pdf`, pdfBuffer, "application/pdf", `${fileName}.pdf`);
       prepared.push({ tipoDocumento, grupoModuloId: input.grupoModuloId, moduloEstudianteId: input.moduloEstudianteId,
-        ...(tipoDocumento === "titulo" ? { numeroTitulo: details.numeroTitulo } : {}),
+        ...(tipoDocumento === "titulo" ? {
+          numeroTitulo: details.numeroTitulo,
+          codigoInstitucional: tokens.titulo["[codigo registro institucional]"] ?? null,
+        } : {}),
         semestreCodigo: details.semestre, generadoEn: input.generatedAt.toISOString(),
         pdfPath: pdf.path, pdfUrl: pdf.url, excelPath: editable.path, excelUrl: editable.url });
     }
@@ -4307,17 +4313,20 @@ export const generateCertificadosTitulos = runWith({ timeoutSeconds: 180, memory
     if (tipoDocumento === "titulo") {
       const generatedAt = new Date();
       const { year } = getDateOnlyParts(dayInAppTimeZone(generatedAt))!;
-      const [templates, { data: { anios } }] = await Promise.all([
+      const [templates, { data: { anios } }, titleIssueDate] = await Promise.all([
         Promise.all(["titulo-programa-estudio", "resolucion-expedito"].map(name => downloadStorageBuffer(`documentos/${name}.docx`))),
         dataConnect.executeGraphqlRead<{ anios: { titulo: string | null }[] }, { nombre: string }>(`
           query TituloAnioResolucion($nombre: String!) {
             anios(where: {nombre: {eq: $nombre}}, limit: 1) { titulo }
           }
         `, { variables: { nombre: String(year) } }),
+        getConfiguredTitleIssueDate(),
       ]);
       const tituloAnio = anios[0]?.titulo;
       const documentos: TitleDocument[] = [];
-      for (const item of items) documentos.push(...await generateTituloPrograma(templates, { ...item, pdfProvider, generatedAt, tituloAnio }));
+      for (const item of items) {
+        documentos.push(...await generateTituloPrograma(templates, { ...item, pdfProvider, generatedAt, tituloAnio, titleIssueDate }));
+      }
       return { tipoDocumento, total: items.length, documentos };
     }
     const templateBuffer = await readFile(CERTIFICATE_WORD_TEMPLATE);

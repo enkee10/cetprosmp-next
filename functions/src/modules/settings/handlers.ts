@@ -59,6 +59,7 @@ const CURRICULAR_SESSION_RESOURCES_KEY =
   "programacionCurricular.mostrarRecursosEnSesiones";
 const SHOW_REGISTRO_STUDENT_EDIT_BUTTON_KEY =
   "registroAuxiliar.mostrarBotonEditarEstudiantes";
+const TITLE_ISSUE_DATE_KEY = "certificadosTitulos.fechaEmisionTitulo";
 export const REGISTRO_AUXILIAR_HISTORICO_KEY = "registroAuxiliar.permitirSemestresAnterioresDocentes";
 const REGISTRO_CAPACITY_AVERAGES_KEY = "registroAuxiliar.mostrarPromediosPorCapacidad";
 const REGISTRO_PRINT_CAPACITY_AVERAGES_KEY = "registroAuxiliar.mostrarPromediosPorCapacidadImpresion";
@@ -132,6 +133,12 @@ const normalizeHexColor = (value: unknown, fallback = "#ffffff") => {
 };
 
 const SETTING_DEFINITIONS: Record<string, SettingDefinition> = {
+  [TITLE_ISSUE_DATE_KEY]: {
+    section: "certificadosTitulos",
+    label: "Fecha de emisión del título",
+    valueType: "string",
+    defaultValue: "",
+  },
   [CERTIFICATES_WITHOUT_EFSRT_KEY]: {
     section: "general",
     label: "Mostrar certificados solo con promedios de unidades aprobadas, sin EFSRT/PPP",
@@ -700,6 +707,27 @@ export const getTitleNextNumber = https.onCall(async (_data, context) => {
 export const saveTitleNextNumber = https.onCall(async (data, context) => {
   await requirePermission(context, "settings", "edit");
   return updateTitleNumberSettings(data?.enabled, data?.nextNumber);
+});
+
+export async function getConfiguredTitleIssueDate() {
+  return (await getSettingByKey(TITLE_ISSUE_DATE_KEY))?.stringValue || null;
+}
+
+export const getTitleIssueDate = https.onCall(async (_data, context) => {
+  await requirePermission(context, "settings", "view");
+  return { fecha: await getConfiguredTitleIssueDate() };
+});
+
+export const saveTitleIssueDate = https.onCall(async (data, context) => {
+  await requirePermission(context, "settings", "edit");
+  const fecha: unknown = data?.fecha;
+  if (fecha !== null && (
+    typeof fecha !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(fecha) || !getDateOnlyParts(fecha)
+  )) {
+    throw new https.HttpsError("invalid-argument", "Ingresa una fecha de emisión válida.");
+  }
+  await upsertSetting(TITLE_ISSUE_DATE_KEY, fecha);
+  return { fecha };
 });
 
 export async function updateCertificateIssueDate(semestreId: unknown, fecha: unknown) {

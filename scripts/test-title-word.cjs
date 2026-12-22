@@ -32,6 +32,7 @@ async function main() {
   assert.equal(tokens['[Apellidos y Nombres]'], 'DE LA PEÑA PÉREZ-LÓPEZ, ÁNGELA MARÍA');
   assert.equal(titulo['[programa de estudios]'], 'DISEÑO Y PRODUCCIÓN TEXTIL');
   assert.equal(titulo['[codigo registro institucional]'], '0027-AT-01234567-2026');
+  assert.equal(titulo['[fecha larga de emisión de título]'], '31 días del mes de diciembre del 2026');
   assert.equal(tokens['[codigo registro institucional]'], undefined);
   assert.equal(tokens['[programa de estudios]'], programa);
   const fallback = buildTitleTokens({ nombreCompleto: 'aNa LUcÍA', modulos: [], generatedAt: new Date() });
@@ -43,7 +44,7 @@ async function main() {
     await fs.mkdir(output, { recursive: true });
     const previewInput = { nombres: 'ANA', apellidoPaterno: 'PRUEBA', apellidoMaterno: 'LOCAL', programa, directora: 'DIRECTORA DE PRUEBA', tituloAnio, dni: '01234567', numeroTitulo: 27,
       modulos: [{ titulo: 'MÓDULO PRIMERO', horas: 500 }, { titulo: 'MÓDULO SEGUNDO', horas: 600 }], generatedAt: new Date('2027-01-01T02:00:00Z') };
-    const previewTokens = buildTitleTokens({ ...previewInput, sexo: 'F' });
+    const previewTokens = buildTitleTokens({ ...previewInput, sexo: 'F', titleIssueDate: '2028-02-29' });
     for (const name of ['titulo-programa-estudio', 'resolucion-expedito']) {
       const template = await fs.readFile(path.join(source, `${name}.docx`));
       const tipoDocumento = name === 'titulo-programa-estudio' ? 'titulo' : 'resolucion-expedito';
@@ -59,6 +60,8 @@ async function main() {
         assert(text.includes('PRUEBA LOCAL, ANA'));
         assert(text.includes('DISEÑO Y PRODUCCIÓN TEXTIL'));
         assert(!text.includes('diciembre del 2025'));
+        assert(text.includes('a los 29 días del mes de febrero del 2028'));
+        assert(!text.includes('[fecha larga de emisión de título]'));
         assert(text.includes('0027-AT-01234567-2026'));
         assert(text.includes('Código Registro de la UGEL'));
         assert(!text.includes('[dni-estudiante]') && !text.includes('[año]'));

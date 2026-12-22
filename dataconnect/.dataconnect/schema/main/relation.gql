@@ -3667,6 +3667,15 @@ extend type CertificadoTituloDocumento {
   """
   _count: Int! @fdc_generated(from: "CertificadoTituloDocumento.", purpose: QUERY_COUNT)
   """
+  ✨ Count the number of rows in the `CertificadoTituloDocumento` table where the `codigoInstitucional` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  codigoInstitucional_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "CertificadoTituloDocumento.codigoInstitucional", purpose: QUERY_COUNT)
+  """
   ✨ Count the number of rows in the `CertificadoTituloDocumento` table where the `excelPath` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
   """
   excelPath_count(

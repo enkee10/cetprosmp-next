@@ -30,6 +30,8 @@ export {
   saveCertificateNextNumber,
   getTitleNextNumber,
   saveTitleNextNumber,
+  getTitleIssueDate,
+  saveTitleIssueDate,
   saveCertificateIssueDate,
   saveAppSettings,
   listSettingsSemestresConGrupos,

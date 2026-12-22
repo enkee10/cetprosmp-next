@@ -188,6 +188,9 @@ export default function SettingsPage() {
   const [titleEnabledDraft, setTitleEnabledDraft] = useState<boolean | null>(null);
   const [titleNumberDraft, setTitleNumberDraft] = useState<string | null>(null);
   const [savingTitleNumber, setSavingTitleNumber] = useState(false);
+  const [titleIssueDate, setTitleIssueDate] = useState<string>();
+  const [titleIssueDateDraft, setTitleIssueDateDraft] = useState<string>();
+  const [savingTitleIssueDate, setSavingTitleIssueDate] = useState(false);
   const [savedCertificateDates, setSavedCertificateDates] = useState<Record<number, string | null>>({});
   const [certificateDateDraft, setCertificateDateDraft] = useState<{ semestreId: number; value: string } | null>(null);
   const [savingCertificateDate, setSavingCertificateDate] = useState(false);
@@ -284,6 +287,21 @@ export default function SettingsPage() {
   useEffect(() => {
     if (loadingPermissions || !canViewSettings) return;
     let active = true;
+    const getTitleIssueDate = httpsCallable<undefined, { fecha: string | null }>(functions, 'getTitleIssueDate');
+    void getTitleIssueDate().then(({ data }) => {
+      if (active) setTitleIssueDate(data.fecha ?? '');
+    }).catch((error) => {
+      console.error('Error al cargar la fecha de emisión del título:', error);
+      if (!active) return;
+      setMessage('No se pudo cargar la fecha de emisión del título.');
+      setMessageSeverity('error');
+    });
+    return () => { active = false; };
+  }, [canViewSettings, loadingPermissions]);
+
+  useEffect(() => {
+    if (loadingPermissions || !canViewSettings) return;
+    let active = true;
     const getCertificateNextNumber = httpsCallable<undefined, CertificateNumberSettings>(functions, 'getCertificateNextNumber');
     void getCertificateNextNumber().then(({ data }) => {
       if (!active) return;
@@ -351,6 +369,26 @@ export default function SettingsPage() {
       setMessageSeverity('error');
     } finally {
       setSavingTitleNumber(false);
+    }
+  };
+
+  const handleSaveTitleIssueDate = async () => {
+    if (!canEditSettings || titleIssueDateDraft === undefined || titleIssueDateDraft === titleIssueDate || savingTitleIssueDate) return;
+    setSavingTitleIssueDate(true);
+    setMessage(null);
+    try {
+      const saveTitleIssueDate = httpsCallable<{ fecha: string | null }, { fecha: string | null }>(functions, 'saveTitleIssueDate');
+      const { data } = await saveTitleIssueDate({ fecha: titleIssueDateDraft || null });
+      setTitleIssueDate(data.fecha ?? '');
+      setTitleIssueDateDraft(undefined);
+      setMessage('Fecha de emisión del título guardada.');
+      setMessageSeverity('success');
+    } catch (error) {
+      const result = error as { message?: string };
+      setMessage(result.message || 'No se pudo guardar la fecha de emisión del título.');
+      setMessageSeverity('error');
+    } finally {
+      setSavingTitleIssueDate(false);
     }
   };
 
@@ -1077,6 +1115,28 @@ export default function SettingsPage() {
               onClick={() => void handleSaveTitleNumber()}
             >
               {savingTitleNumber ? 'Guardando…' : 'Guardar numeración de títulos'}
+            </Button>
+          </Stack>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'flex-start' }}>
+            <TextField
+              label="Fecha de emisión del título"
+              type="date"
+              value={titleIssueDateDraft ?? titleIssueDate ?? ''}
+              onChange={(event) => setTitleIssueDateDraft(event.target.value)}
+              disabled={!canEditSettings || titleIssueDate === undefined || savingTitleIssueDate}
+              helperText="Si dejas la fecha en blanco, se usa la fecha de generación en Lima."
+              slotProps={{ inputLabel: { shrink: true } }}
+              fullWidth
+              size="small"
+            />
+            <Button
+              variant="outlined"
+              sx={{ whiteSpace: 'nowrap' }}
+              disabled={!canEditSettings || titleIssueDate === undefined || titleIssueDateDraft === undefined
+                || titleIssueDateDraft === titleIssueDate || savingTitleIssueDate}
+              onClick={() => void handleSaveTitleIssueDate()}
+            >
+              {savingTitleIssueDate ? 'Guardando…' : 'Guardar fecha del título'}
             </Button>
           </Stack>
         </Stack>

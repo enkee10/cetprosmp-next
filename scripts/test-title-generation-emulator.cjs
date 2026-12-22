@@ -12,6 +12,7 @@ const { dataConnect } = require('../functions/lib/modules/core/dataConnectCore.j
 const { generateCertificadosTitulos, deleteTitulo } = require('../functions/lib/modules/reportes/handlers.js');
 const { readTitleDocuments } = require('../functions/lib/modules/reportes/titleDocuments.js');
 const { approvedTitleCandidates } = require('../functions/lib/modules/reportes/titleEligibility.js');
+const { getTitleIssueDate, saveTitleIssueDate } = require('../functions/lib/modules/settings/handlers.js');
 const { getStorage } = req('firebase-admin/storage');
 const { PDFDocument } = req('pdf-lib');
 const JSZip = req('jszip');
@@ -25,8 +26,10 @@ const query = async source => (await dataConnect.executeGraphql(source, {
 async function main() {
   await assert.rejects(generateCertificadosTitulos.run(input, {}), error => error.code === 'unauthenticated');
   await assert.rejects(deleteTitulo.run({ grupoModuloId: id, moduloEstudianteId: id, documentoId: 1 }, {}), error => error.code === 'unauthenticated');
+  await assert.rejects(saveTitleIssueDate.run({ fecha: '2027-02-29' }, context), error => error.code === 'invalid-argument');
   let seeded = false;
   const bucket = getStorage().bucket();
+  const { fecha: previousIssueDate } = await getTitleIssueDate.run(undefined, context);
   try {
     await query(`mutation SeedTitleGenerationFixture($id:Int!,$next:Int!) @transaction {
       tipoCarrera_insert(data:{id:$id,nombre:"Programa de Estudios"})
@@ -47,7 +50,7 @@ async function main() {
       secondUnitLink:competenciaUnidadDidactica_insert(data:{id:$next,competenciaId:$next,unidadDidacticaId:$next})
       secondCapacity:capacidadTerminal_insert(data:{id:$next,unidadDidacticaId:$next,descripcion:"Segunda capacidad ficticia"})
       secondIndicator:indicadorCapacidad_insert(data:{id:$next,capacidadTerminalId:$next,descripcion:"Segundo indicador ficticio"})
-      user_insert(data:{id:$id,documentId:"synthetic-title-local-test",dni:"00000001",nombre:"ANA",apellidoPaterno:"PRUEBA",apellidoMaterno:"LOCAL",username:"ANA PRUEBA LOCAL"})
+      user_insert(data:{id:$id,documentId:"synthetic-title-local-test",dni:"01234567",nombre:"ANA",apellidoPaterno:"PRUEBA",apellidoMaterno:"LOCAL",username:"ANA PRUEBA LOCAL"})
       grupo_insert(data:{id:$id,nombreDisplay:"Grupo ficticio",semestreId:$id})
       matricula_insert(data:{id:$id,grupoId:$id,semestreId:$id,userId:$id})
       grupoModulo_insert(data:{id:$id,grupoId:$id,moduloId:$id,instancia:1})
@@ -74,6 +77,8 @@ async function main() {
       console.log('Emulador local: consultas reales de programa completo, EFSRT faltante, unidades aprobadas, desaprobadas e incompletas: correctos.');
       return;
     }
+    await saveTitleIssueDate.run({ fecha: '2028-02-29' }, context);
+    assert.deepEqual(await getTitleIssueDate.run(undefined, context), { fecha: '2028-02-29' });
     const generated = await generateCertificadosTitulos.run(input, context);
     assert.equal(generated.total, 1);
     assert.equal(generated.documentos.length, 2);
@@ -89,7 +94,14 @@ async function main() {
       const zip = await JSZip.loadAsync(word);
       const xml = await zip.file('word/document.xml').async('string');
       assert(xml.includes('PRUEBA'));
-      if (row.tipoDocumento === 'titulo') assert(!xml.includes('diciembre del 2025'));
+      if (row.tipoDocumento === 'titulo') {
+        assert(xml.includes('29 días del mes de febrero del 2028'));
+        assert.match(row.codigoInstitucional, /^\d{4,10}-AT-01234567-\d{4}$/);
+        const { DOMParser } = req('@xmldom/xmldom');
+        const wordDocument = new DOMParser().parseFromString(xml, 'application/xml');
+        const text = Array.from(wordDocument.getElementsByTagNameNS('http://schemas.openxmlformats.org/wordprocessingml/2006/main', 't'), node => node.textContent).join('');
+        assert(text.includes(row.codigoInstitucional));
+      }
       else {
         assert(xml.includes('MÓDULO PRIMERO FICTICIO') && xml.includes('MÓDULO SEGUNDO FICTICIO'));
         assert(xml.includes('600'), 'Las horas del segundo módulo corresponden al segundo módulo.');
@@ -107,6 +119,7 @@ async function main() {
     }
     console.log('Backend local completo: permisos, plantillas de Storage, campos, fecha, dos Word y dos PDF, persistencia y eliminación conjunta correctos.');
   } finally {
+    await saveTitleIssueDate.run({ fecha: previousIssueDate }, context);
     if (seeded) {
       const current = await readTitleDocuments(id, id);
       if (current.length) await deleteTitulo.run({ grupoModuloId: id, moduloEstudianteId: id, documentoId: current[0].id, generadoEn: current[0].generadoEn }, context);

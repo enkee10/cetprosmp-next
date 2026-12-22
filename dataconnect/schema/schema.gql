@@ -779,6 +779,7 @@ type CertificadoTituloDocumento @table(name: "certificado_titulo_documentos", si
   id: Int! @col(dataType: "serial")
   tipoDocumento: String! @col(name: "tipo_documento")
   numeroTitulo: Int @col(name: "numero_titulo")
+  codigoInstitucional: String @col(name: "codigo_institucional", dataType: "text")
   semestreCodigo: String @col(name: "semestre_codigo", dataType: "varchar(10)")
   pdfPath: String @col(name: "pdf_path", dataType: "text")
   pdfUrl: String @col(name: "pdf_url", dataType: "text")

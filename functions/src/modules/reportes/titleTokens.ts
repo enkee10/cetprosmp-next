@@ -1,4 +1,4 @@
-import { dayInAppTimeZone, getDateOnlyParts } from "../../shared/appDateTime.js";
+import { dayInAppTimeZone, formatDateOnly, getDateOnlyParts } from "../../shared/appDateTime.js";
 import { nombreSinMarcaTransitabilidad } from "../core/transitabilidad.js";
 
 export function buildTitleTokens(input: {
@@ -7,9 +7,13 @@ export function buildTitleTokens(input: {
   dni?: string | null; numeroTitulo?: number | null;
   modulos: Array<{ titulo?: string | null; horas?: number | null }>;
   generatedAt: Date;
+  titleIssueDate?: string | null;
 }) {
   const date = getDateOnlyParts(dayInAppTimeZone(input.generatedAt))!;
   const month = new Intl.DateTimeFormat("es-PE", { month: "long", timeZone: "America/Lima" }).format(input.generatedAt).toLocaleLowerCase("es-PE");
+  const issueDate = getDateOnlyParts(input.titleIssueDate);
+  const issueMonth = issueDate ? formatDateOnly(input.titleIssueDate, { month: "long" }).toLocaleLowerCase("es-PE") : month;
+  const titleDate = `${issueDate?.day ?? date.day} días del mes de ${issueMonth} del ${issueDate?.year ?? date.year}`;
   const surnames = [input.apellidoPaterno, input.apellidoMaterno].filter(Boolean).join(" ");
   const nameFirst = input.nombres && surnames ? `${input.nombres} ${surnames}` : input.nombreCompleto;
   const surnameFirst = input.nombres && surnames ? `${surnames}, ${input.nombres}` : input.nombreCompleto;
@@ -38,6 +42,8 @@ export function buildTitleTokens(input: {
   return {
     titulo: {
       ...tokens,
+      "[fecha larga de emisión de título]": titleDate,
+      "22 días del mes de diciembre del 2025": titleDate,
       "[programa de estudios]": input.programa?.toLocaleUpperCase("es-PE"),
       "0000-AT-": prefix,
       "[dni-estudiante]": input.dni,

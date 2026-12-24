@@ -24,9 +24,12 @@ import {
   Paper,
   Select,
   Stack,
+  TextField,
   Typography,
 } from '@mui/material';
 import DownloadIcon from '@mui/icons-material/Download';
+import CheckIcon from '@mui/icons-material/Check';
+import CloseIcon from '@mui/icons-material/Close';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import DescriptionIcon from '@mui/icons-material/Description';
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
@@ -47,6 +50,14 @@ import { useIntranetPermissions } from '@/hooks/useIntranetPermissions';
 
 type TipoDocumento = 'certificado' | 'titulo' | 'diploma';
 type DownloadFormat = 'pdf' | 'word' | 'excel';
+type DownloadDocumentType = TipoDocumento | 'resolucion-expedito';
+
+const titleBatchDownloads = [
+  { formato: 'pdf', tipoDocumento: 'titulo', label: 'Ver PDF unido Títulos' },
+  { formato: 'pdf', tipoDocumento: 'resolucion-expedito', label: 'Ver PDF unido resoluciones' },
+  { formato: 'word', tipoDocumento: 'titulo', label: 'Descargar Word unido Títulos' },
+  { formato: 'word', tipoDocumento: 'resolucion-expedito', label: 'Descargar Word unido Resoluciones' },
+] as const;
 
 type SemestreOption = {
   id: number;
@@ -67,6 +78,7 @@ type CertificadoTituloDocumento = {
   id: number;
   tipoDocumento: string;
   codigoInstitucional?: string | null;
+  registroTituloAsignado?: string | null;
   semestreCodigo?: string | null;
   grupoModuloId: number;
   moduloEstudianteId: number;
@@ -89,6 +101,9 @@ type CertificadoTituloRow = {
   dni?: string | null;
   grupoModuloNombre: string;
   moduloNombre: string;
+  programaPlanNombre?: string;
+  semestreIds?: number[];
+  documentoKey?: string;
   promedioFinal: number | null;
   codigoInstitucional: string | null;
   selectionOrder: number | null;
@@ -103,6 +118,7 @@ type OptionsResponse = {
   grupoModulos?: GrupoModuloOption[];
   estudiantes?: Omit<CertificadoTituloRow, 'selectionOrder' | 'documento' | 'generado' | 'generadoEnText'>[];
   documentos?: CertificadoTituloDocumento[];
+  nextRegistrationNumber?: number | null;
 };
 
 type GeneratedFile = {
@@ -141,12 +157,17 @@ function hasEditableFile(documento: CertificadoTituloDocumento | null | undefine
   return Boolean(documento?.excelPath?.endsWith(`.${extension}`) && documento.excelUrl);
 }
 
-function renderSelectedNames(ids: number[], options: Array<{ id: number; nombre?: string | null; titulo?: string | null }>) {
+function renderSelectedNames<T extends string | number>(ids: T[], options: Array<{ id: T; nombre?: string | null; titulo?: string | null }>) {
   if (!ids.length) return 'Todos';
   const names = ids
     .map((id) => options.find((option) => option.id === id)?.nombre || options.find((option) => option.id === id)?.titulo)
     .filter(Boolean);
   return names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', ');
+}
+
+function getTitlePlanId(rowId: string) {
+  // El listado de títulos identifica cada fila como titulo:<estudiante>:<plan>.
+  return rowId.split(':')[2];
 }
 
 export default function DocumentosEstudiantesPage({ diplomas = false }: { diplomas?: boolean }) {
@@ -167,8 +188,13 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
   const [tipoDocumento, setTipoDocumento] = useState<TipoDocumento>(diplomas ? 'diploma' : 'certificado');
   const [loadedTipoDocumento, setLoadedTipoDocumento] = useState<TipoDocumento | null>(null);
   const optionsRequest = useRef(0);
-  const [semestreIds, setSemestreIds] = useCurrentSemestresFilter();
+  const titleRegistrationSuggestion = useRef<number | null>(null);
+  const [currentSemestreIds, setCurrentSemestreIds] = useCurrentSemestresFilter();
+  const [titleSemestreIds, setTitleSemestreIds] = useState<number[]>([]);
+  const semestreIds = tipoDocumento === 'titulo' ? titleSemestreIds : currentSemestreIds;
+  const allSemestreIds = useMemo(() => semestres.map((semestre) => semestre.id), [semestres]);
   const [grupoModuloIds, setGrupoModuloIds] = useState<number[]>([]);
+  const [planIds, setPlanIds] = useState<string[]>([]);
   const [selectionModel, setSelectionModel] = useState<GridRowSelectionModel>(createEmptySelectionModel);
   const [selectionOrder, setSelectionOrder] = useState<string[]>([]);
   const [rowMenuAnchor, setRowMenuAnchor] = useState<HTMLElement | null>(null);
@@ -176,9 +202,13 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
   const [toolbarDownloadAnchor, setToolbarDownloadAnchor] = useState<HTMLElement | null>(null);
   const [certificateToDelete, setCertificateToDelete] = useState<CertificadoTituloRow | null>(null);
   const [deletingCertificate, setDeletingCertificate] = useState(false);
+  const [registrationEdit, setRegistrationEdit] = useState<{ rowId: string; draft: string } | null>(null);
+  const [savingRegistration, setSavingRegistration] = useState(false);
+  const registrationSaving = useRef(false);
 
   const canView = can(permission, 'view');
   const canGenerate = can(permission, 'create');
+  const canEdit = can(permission, 'edit');
   const canDelete = can(permission, 'delete');
   const refreshForEfsrtSetting = !diplomas && settings.general.mostrarCertificadosSinEfsrt;
 
@@ -198,14 +228,14 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
       const nextEstudiantes = result.data.estudiantes || [];
       const semestreIdsConRegistros = new Set(
         nextEstudiantes
-          .map((item) => item.semestreId)
-          .filter((id): id is number => typeof id === 'number'),
+          .flatMap((item) => item.semestreIds ?? (typeof item.semestreId === 'number' ? [item.semestreId] : [])),
       );
       const nextSemestres = (result.data.semestres || []).filter((semestre) => semestreIdsConRegistros.has(semestre.id) || semestre.id === currentSemestreId);
       setSemestres(nextSemestres);
       setGrupoModulos(result.data.grupoModulos || []);
       setEstudiantes(nextEstudiantes);
       setDocumentos(result.data.documentos || []);
+      if (tipoDocumento === 'titulo') titleRegistrationSuggestion.current = result.data.nextRegistrationNumber ?? null;
       setLoadedTipoDocumento(tipoDocumento);
 
     } catch (err) {
@@ -232,12 +262,29 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
   useEffect(() => {
     setSelectionModel(createEmptySelectionModel());
     setSelectionOrder([]);
-  }, [tipoDocumento, semestreIds, grupoModuloIds]);
+    setRegistrationEdit(null);
+  }, [tipoDocumento, semestreIds, grupoModuloIds, planIds]);
 
   const filteredGrupoModulos = useMemo(() => {
     if (!semestreIds.length) return grupoModulos;
     return grupoModulos.filter((item) => item.semestreId && semestreIds.includes(item.semestreId));
   }, [grupoModulos, semestreIds]);
+
+  const studentsInSemesters = useMemo(() => (loadedTipoDocumento === tipoDocumento ? estudiantes ?? [] : [])
+    .filter(item => !semestreIds.length || (item.semestreIds ?? [item.semestreId]).some(id => id != null && semestreIds.includes(id))),
+  [estudiantes, loadedTipoDocumento, semestreIds, tipoDocumento]);
+
+  const programOptions = useMemo(() => {
+    const plans = new Map<string, string>();
+    if (tipoDocumento === 'titulo') {
+      for (const row of studentsInSemesters) {
+        const planId = getTitlePlanId(row.id);
+        if (planId && row.programaPlanNombre) plans.set(planId, row.programaPlanNombre);
+      }
+    }
+    return Array.from(plans, ([id, nombre]) => ({ id, nombre }))
+      .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
+  }, [studentsInSemesters, tipoDocumento]);
 
   const documentoByKey = useMemo(() => {
     const map = new Map<string, CertificadoTituloDocumento>();
@@ -253,25 +300,28 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
 
   const rows = useMemo<CertificadoTituloRow[]>(() => {
     const orderById = new Map(selectionOrder.map((id, index) => [id, index + 1]));
-    return (loadedTipoDocumento === tipoDocumento ? estudiantes || [] : [])
-      .filter((item) => !semestreIds.length || (item.semestreId && semestreIds.includes(item.semestreId)))
-      .filter((item) => !grupoModuloIds.length || grupoModuloIds.includes(item.grupoModuloId))
+    return studentsInSemesters
+      .filter(item => tipoDocumento === 'titulo'
+        ? !planIds.length || planIds.includes(getTitlePlanId(item.id))
+        : !grupoModuloIds.length || grupoModuloIds.includes(item.grupoModuloId))
       .map((item) => {
-        const documento = documentoByKey.get(item.id) ?? null;
-        const resolucion = tipoDocumento === 'titulo' ? resolucionByKey.get(item.id) ?? null : null;
+        const documentKey = item.documentoKey ?? item.id;
+        const documento = documentoByKey.get(documentKey) ?? null;
+        const resolucion = tipoDocumento === 'titulo' ? resolucionByKey.get(documentKey) ?? null : null;
         return {
           ...item,
           selectionOrder: orderById.get(item.id) ?? null,
           documento,
           resolucion,
           codigoInstitucional: documento
-            ? (tipoDocumento === 'certificado' ? item.codigoInstitucional : null) ?? documento.codigoInstitucional ?? null
+            ? (tipoDocumento === 'certificado' ? item.codigoInstitucional : documento.registroTituloAsignado)
+              ?? documento.codigoInstitucional ?? null
             : null,
           generado: Boolean(documento?.pdfUrl && documento?.excelUrl && (tipoDocumento !== 'titulo' || (resolucion?.pdfUrl && resolucion?.excelUrl))),
           generadoEnText: formatDateTime(documento?.generadoEn),
         };
       });
-  }, [documentoByKey, estudiantes, grupoModuloIds, loadedTipoDocumento, resolucionByKey, selectionOrder, semestreIds, tipoDocumento]);
+  }, [documentoByKey, grupoModuloIds, planIds, resolucionByKey, selectionOrder, studentsInSemesters, tipoDocumento]);
 
   const selectedRows = useMemo(
     () => selectionOrder.map((id) => rows.find((row) => row.id === id)).filter((row): row is CertificadoTituloRow => Boolean(row)),
@@ -279,7 +329,6 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
   );
   const singleSelectedRow = selectedRows.length === 1 ? selectedRows[0] : null;
   const selectedHasMissingDocuments = selectedRows.some((row) => !row.generado);
-  const selectedAllWord = selectedRows.length > 0 && selectedRows.every((row) => hasEditableFile(row.documento, 'docx'));
   const selectedAllExcel = selectedRows.length > 0 && selectedRows.every((row) => hasEditableFile(row.documento, 'xlsx'));
   const activeRow = activeRowId ? rows.find((row) => row.id === activeRowId) ?? null : null;
   const generationInProgress = generatingIds.size > 0;
@@ -300,7 +349,7 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
   })), []);
 
   const handleGenerate = useCallback(async (items: CertificadoTituloRow[]) => {
-    if (!items.length || !canGenerate) return;
+    if (!items.length || !canGenerate || registrationSaving.current) return;
     setGeneratingIds(new Set(items.map((item) => item.id)));
     setMessage('');
     try {
@@ -314,6 +363,7 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
       setMessageSeverity('success');
     } catch (err) {
       console.error('Error generating certificados y titulos:', err);
+      if (tipoDocumento === 'titulo' && items.length > 1) await loadOptions();
       setMessage((err as { message?: string } | null)?.message || 'No se pudo generar el documento.');
       setMessageSeverity('error');
     } finally {
@@ -322,7 +372,7 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
     }
   }, [canGenerate, loadOptions, selectedItems, tipoDocumento]);
 
-  const handleDownloadSelected = useCallback(async (formato: DownloadFormat) => {
+  const handleDownloadSelected = useCallback(async (formato: DownloadFormat, target: DownloadDocumentType = tipoDocumento) => {
     if (!selectedRows.length) return;
     setToolbarDownloadAnchor(null);
     if (selectedHasMissingDocuments) {
@@ -330,39 +380,51 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
       setMessageSeverity('info');
       return;
     }
-    if (formato === 'word' && !selectedAllWord) {
-      setMessage('Usa Generar para preparar en Word los certificados seleccionados que todavía están en Excel.');
+    const documents = selectedRows.map(row => target === 'resolucion-expedito' ? row.resolucion : row.documento);
+    const titleBatch = target === 'titulo' || target === 'resolucion-expedito';
+    if (formato === 'word' && documents.some(documento => !hasEditableFile(documento, 'docx'))) {
+      setMessage(titleBatch
+        ? 'Todos los documentos seleccionados deben tener una versión en Word.'
+        : 'Usa Generar para preparar en Word los certificados seleccionados que todavía están en Excel.');
       setMessageSeverity('info');
       return;
     }
 
+    const preview = titleBatch && formato === 'pdf' ? window.open('about:blank', '_blank') : null;
+    if (preview) preview.opener = null;
     setDownloading(true);
     setMessage('');
     try {
       const descargarCertificadosTitulosSeleccionados = httpsCallable<
-        { tipoDocumento: TipoDocumento; items: Array<{ grupoModuloId: number; moduloEstudianteId: number }>; formato: DownloadFormat },
+        { tipoDocumento: DownloadDocumentType; items: Array<{ grupoModuloId: number; moduloEstudianteId: number }>; formato: DownloadFormat },
         DownloadResponse
       >(functions, 'descargarCertificadosTitulosSeleccionados', { timeout: 180000 });
       const result = await descargarCertificadosTitulosSeleccionados({
-        tipoDocumento,
-        items: selectedItems(selectedRows),
+        tipoDocumento: target,
+        items: selectedRows.map((row, index) => ({
+          grupoModuloId: documents[index]?.grupoModuloId ?? row.grupoModuloId,
+          moduloEstudianteId: documents[index]?.moduloEstudianteId ?? row.moduloEstudianteId,
+        })),
         formato,
       });
       const url = result.data.file?.url;
       if (!url) throw new Error('No se recibió el archivo para descargar.');
-      if (formato === 'word' && selectedRows.length > 1) {
+      if (preview) {
+        if (!preview.closed) preview.location.replace(url);
+      } else if (titleBatch || (formato === 'word' && selectedRows.length > 1)) {
         window.location.assign(url);
       } else {
         openUrl(url);
       }
     } catch (err) {
+      preview?.close();
       console.error('Error downloading certificados y titulos:', err);
       setMessage((err as { message?: string } | null)?.message || 'No se pudo preparar la descarga.');
       setMessageSeverity('error');
     } finally {
       setDownloading(false);
     }
-  }, [selectedAllWord, selectedHasMissingDocuments, selectedItems, selectedRows, tipoDocumento]);
+  }, [selectedHasMissingDocuments, selectedRows, tipoDocumento]);
 
   const handleDeleteCertificate = async () => {
     const documento = certificateToDelete?.documento ?? certificateToDelete?.resolucion;
@@ -372,7 +434,7 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
     try {
       const deleteDocument = httpsCallable<
         { grupoModuloId: number; moduloEstudianteId: number; documentoId: number; generadoEn: string | null },
-        { reusable: boolean; filesRemoved: boolean }
+        { reusable: boolean; filesRemoved: boolean; nextRegistrationNumber?: number | null }
       >(functions, diplomas ? 'deleteDiploma' : documento.tipoDocumento === 'certificado' ? 'deleteCertificado' : 'deleteTitulo', { timeout: 180000 });
       const { data } = await deleteDocument({
         grupoModuloId: documento.grupoModuloId,
@@ -381,6 +443,7 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
         generadoEn: documento.generadoEn ?? null,
       });
       const isTitle = documento.tipoDocumento === 'titulo' || documento.tipoDocumento === 'resolucion-expedito';
+      if (isTitle && data.nextRegistrationNumber !== undefined) titleRegistrationSuggestion.current = data.nextRegistrationNumber;
       setDocumentos(current => current.filter(item => isTitle
         ? !(item.grupoModuloId === documento.grupoModuloId && item.moduloEstudianteId === documento.moduloEstudianteId && ['titulo', 'resolucion-expedito'].includes(item.tipoDocumento))
         : item.id !== documento.id));
@@ -398,6 +461,56 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
       setCertificateToDelete(null);
     }
   };
+
+  const saveRegistration = useCallback(async (row: CertificadoTituloRow, draft: string | null) => {
+    const documento = row.documento;
+    if (!canEdit || registrationSaving.current) return;
+    const value = draft?.trim() ?? '';
+    const original = row.codigoInstitucional?.match(/^\d+/)?.[0] ?? '';
+    if (draft !== null && (value === original || (original && Number(original) === Number(value) && /^\d+$/.test(value)))) {
+      setRegistrationEdit(null);
+      return;
+    }
+    const number = draft === null ? null : Number(value);
+    if (number !== null && (!/^\d+$/.test(value) || number < 1 || number > 2_147_483_646)) {
+      setMessage('Ingresa un correlativo entero positivo.');
+      setMessageSeverity('error');
+      setRegistrationEdit(null);
+      return;
+    }
+    registrationSaving.current = true;
+    setSavingRegistration(true);
+    setMessage('');
+    try {
+      const saveTitleRegistration = httpsCallable<{
+        grupoModuloId: number; moduloEstudianteId: number; documentoId: number | null; previousCode: string | null; number: number | null;
+      }, (CertificadoTituloDocumento | { id: number; removed: true }) & { nextRegistrationNumber?: number | null }>(
+        functions, 'saveTitleRegistration', { timeout: 180000 },
+      );
+      const { data } = await saveTitleRegistration({
+        grupoModuloId: documento?.grupoModuloId ?? row.grupoModuloId,
+        moduloEstudianteId: documento?.moduloEstudianteId ?? row.moduloEstudianteId, documentoId: documento?.id ?? null,
+        previousCode: row.codigoInstitucional, number,
+      });
+      const { nextRegistrationNumber, ...saved } = data;
+      if (nextRegistrationNumber !== undefined) titleRegistrationSuggestion.current = nextRegistrationNumber;
+      setDocumentos((current) => {
+        const remaining = current.filter(item => item.id !== saved.id);
+        return 'removed' in saved ? remaining : [...remaining, saved];
+      });
+    } catch (error) {
+      const failure = error as { message?: string; details?: { nextRegistrationNumber?: number | null } };
+      if (failure.details?.nextRegistrationNumber !== undefined) {
+        titleRegistrationSuggestion.current = failure.details.nextRegistrationNumber;
+      }
+      setMessage(failure.message || 'No se pudo guardar el correlativo.');
+      setMessageSeverity('error');
+    } finally {
+      registrationSaving.current = false;
+      setRegistrationEdit(null);
+      setSavingRegistration(false);
+    }
+  }, [canEdit]);
 
   const columns = useMemo<GridColDef<CertificadoTituloRow>[]>(() => [
     {
@@ -424,13 +537,13 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
     },
     ...(!diplomas ? [{ field: 'dni', headerName: 'DNI', width: 110 }] : []),
     {
-      field: 'grupoModuloNombre',
-      headerName: 'Grupo-modulo',
+      field: tipoDocumento === 'titulo' ? 'programaPlanNombre' : 'grupoModuloNombre',
+      headerName: tipoDocumento === 'titulo' ? 'Programa y plan de estudios' : 'Grupo-modulo',
       minWidth: 300,
       flex: 1,
       renderCell: (params) => (
         <Typography variant="body2" sx={{ py: 1, whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
-          {params.row.grupoModuloNombre}
+          {params.value}
         </Typography>
       ),
     },
@@ -447,9 +560,56 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
     ...(!diplomas ? [{
       field: 'codigoInstitucional',
       headerName: 'Registro',
-      width: 175,
+      width: tipoDocumento === 'titulo' && canEdit ? 263 : 175,
       valueFormatter: (value: string | null, row: CertificadoTituloRow) =>
         value ?? (row.documento ? 'Sin código registrado' : ''),
+      renderCell: ({ row, formattedValue }: { row: CertificadoTituloRow; formattedValue?: string }) => {
+        if (tipoDocumento !== 'titulo') return formattedValue;
+        const fixedPart = row.codigoInstitucional?.replace(/^\d+/, '');
+        const pending = Boolean(row.documento?.registroTituloAsignado && row.documento.registroTituloAsignado !== row.documento.codigoInstitucional);
+        if (canEdit && registrationEdit?.rowId === row.id) {
+          return <Stack direction="row" spacing={0.25} alignItems="center" onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) void saveRegistration(row, registrationEdit.draft);
+          }}>
+            <TextField autoFocus size="small" disabled={savingRegistration} value={registrationEdit.draft}
+              onFocus={(event) => event.target.select()}
+              onChange={(event) => setRegistrationEdit({ rowId: row.id, draft: event.target.value })}
+              onKeyDown={(event) => {
+                event.stopPropagation();
+                if (event.key === 'Enter') void saveRegistration(row, registrationEdit.draft);
+                if (event.key === 'Escape' && !registrationSaving.current) setRegistrationEdit(null);
+              }}
+              slotProps={{ htmlInput: { 'aria-label': 'Correlativo del título', inputMode: 'numeric', maxLength: 10 } }}
+              sx={{ width: 70, '& input': { px: 0.75 } }}
+            />
+            {fixedPart && <Typography variant="caption">{fixedPart}</Typography>}
+            <IconButton aria-label="Guardar correlativo" title="Guardar correlativo" size="small" disabled={savingRegistration}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => void saveRegistration(row, registrationEdit.draft)}>
+              {savingRegistration ? <CircularProgress size={16} /> : <CheckIcon fontSize="small" />}
+            </IconButton>
+            <IconButton aria-label="Cancelar edición" title="Cancelar edición" size="small" disabled={savingRegistration}
+              onMouseDown={(event) => event.preventDefault()} onClick={() => setRegistrationEdit(null)}>
+              <CloseIcon fontSize="small" />
+            </IconButton>
+          </Stack>;
+        }
+        const title = [pending && (row.documento?.generadoEn ? 'Pendiente de regenerar' : 'Pendiente de generar'),
+          canEdit && 'Doble clic para editar el correlativo'].filter(Boolean).join('. ');
+        const canRemoveDraft = canEdit && pending && !row.documento?.generadoEn && !row.documento?.pdfPath && !row.documento?.excelPath;
+        return <Stack direction="row" spacing={0.25} alignItems="center">
+          <Box component="span" title={title || undefined} sx={pending ? { color: 'error.main', fontWeight: 600 } : undefined}>
+            {formattedValue || (canEdit ? '—' : '')}
+          </Box>
+          {canRemoveDraft && <IconButton aria-label="Retirar correlativo guardado" title="Retirar correlativo guardado"
+            size="small" disabled={savingRegistration || generationInProgress} onClick={(event) => {
+              event.stopPropagation();
+              void saveRegistration(row, null);
+            }}>
+            <DeleteOutlineIcon fontSize="small" />
+          </IconButton>}
+        </Stack>;
+      },
     }] : []),
     {
       field: 'generadoEnText',
@@ -476,7 +636,7 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
         </IconButton>
       ),
     },
-  ], [diplomas]);
+  ], [canEdit, diplomas, generationInProgress, registrationEdit, saveRegistration, savingRegistration, tipoDocumento]);
 
   if (!permissionsLoading && !canView) {
     return (
@@ -520,22 +680,39 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
           <MultiSelectWithActions
             label="Semestres"
             labelId="semestres-label"
-            value={semestreIds}
+            value={tipoDocumento === 'titulo' && !semestreIds.length ? allSemestreIds : semestreIds}
             onChange={(nextIds) => {
-              setSemestreIds(nextIds);
+              if (tipoDocumento === 'titulo') {
+                setTitleSemestreIds(nextIds.length === allSemestreIds.length ? [] : nextIds);
+              } else {
+                setCurrentSemestreIds(nextIds);
+              }
               setGrupoModuloIds([]);
+              setPlanIds([]);
             }}
             options={semestres.map((semestre) => ({
               value: semestre.id,
               label: semestre.titulo || `Semestre ${semestre.id}`,
             }))}
-            renderValue={(selected) => renderSelectedNames(selected, semestres.map((item) => ({ id: item.id, titulo: item.titulo })))}
+            renderValue={(selected) => tipoDocumento === 'titulo' && selected.length === allSemestreIds.length
+              ? 'Todos'
+              : renderSelectedNames(selected, semestres)}
             disabled={loadingOptions}
             sx={{ width: 100, minWidth: 100, maxWidth: 100 }}
             MenuProps={selectMenuProps}
           />
 
-          <MultiSelectWithActions
+          {tipoDocumento === 'titulo' ? <MultiSelectWithActions
+            label="Programa"
+            labelId="programas-label"
+            value={planIds}
+            onChange={setPlanIds}
+            options={programOptions.map(({ id, nombre }) => ({ value: id, label: nombre }))}
+            renderValue={(selected) => renderSelectedNames(selected, programOptions)}
+            disabled={loadingOptions}
+            sx={{ minWidth: 280, flex: 1 }}
+            MenuProps={selectMenuProps}
+          /> : <MultiSelectWithActions
             label="Grupo-modulo"
             labelId="grupo-modulos-label"
             value={grupoModuloIds}
@@ -548,7 +725,7 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
             disabled={loadingOptions}
             sx={{ minWidth: 280, flex: 1 }}
             MenuProps={selectMenuProps}
-          />
+          />}
 
           <Button variant="outlined" startIcon={<VisibilityIcon />} disabled={!singleSelectedRow?.documento?.pdfUrl} onClick={() => openUrl(singleSelectedRow?.documento?.pdfUrl)}>
             Visualizar
@@ -556,7 +733,7 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
           <Button
             variant="contained"
             startIcon={<PlayArrowIcon />}
-            disabled={!canGenerate || loadingOptions || generationInProgress || selectedRows.length === 0}
+            disabled={!canGenerate || loadingOptions || generationInProgress || savingRegistration || selectedRows.length === 0}
             onClick={() => void handleGenerate(selectedRows)}
           >
             Generar
@@ -571,20 +748,31 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
             {downloading ? 'Preparando descarga…' : 'Descargar'}
           </Button>
           <Menu anchorEl={toolbarDownloadAnchor} open={Boolean(toolbarDownloadAnchor)} onClose={() => setToolbarDownloadAnchor(null)} disableScrollLock>
-            <MenuItem onClick={() => void handleDownloadSelected('pdf')}>
-              <PictureAsPdfIcon fontSize="small" sx={{ mr: 1 }} />
-              PDF unido
-            </MenuItem>
-            <MenuItem onClick={() => void handleDownloadSelected('word')}>
-              <DescriptionIcon fontSize="small" sx={{ mr: 1 }} />
-              Word unido
-            </MenuItem>
-            {selectedAllExcel && (
-              <MenuItem onClick={() => void handleDownloadSelected('excel')}>
-                <TableChartIcon fontSize="small" sx={{ mr: 1 }} />
-                Excel con hojas
-              </MenuItem>
-            )}
+            {tipoDocumento === 'titulo'
+              ? titleBatchDownloads.map(({ formato, tipoDocumento: target, label }) => (
+                <MenuItem key={label} onClick={() => void handleDownloadSelected(formato, target)}>
+                  {formato === 'pdf'
+                    ? <PictureAsPdfIcon fontSize="small" sx={{ mr: 1 }} />
+                    : <DescriptionIcon fontSize="small" sx={{ mr: 1 }} />}
+                  {label}
+                </MenuItem>
+              ))
+              : [
+                <MenuItem key="pdf" onClick={() => void handleDownloadSelected('pdf')}>
+                  <PictureAsPdfIcon fontSize="small" sx={{ mr: 1 }} />
+                  PDF unido
+                </MenuItem>,
+                <MenuItem key="word" onClick={() => void handleDownloadSelected('word')}>
+                  <DescriptionIcon fontSize="small" sx={{ mr: 1 }} />
+                  Word unido
+                </MenuItem>,
+                selectedAllExcel && (
+                  <MenuItem key="excel" onClick={() => void handleDownloadSelected('excel')}>
+                    <TableChartIcon fontSize="small" sx={{ mr: 1 }} />
+                    Excel con hojas
+                  </MenuItem>
+                ),
+              ]}
           </Menu>
         </Stack>
 
@@ -607,13 +795,20 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
           loading={loadingOptions}
           rowSelectionModel={selectionModel}
           onRowSelectionModelChange={handleSelectionChange}
+          onCellDoubleClick={({ field, row }) => {
+            if (field !== 'codigoInstitucional' || tipoDocumento !== 'titulo' || !canEdit
+              || savingRegistration || generationInProgress || deletingCertificate || registrationEdit?.rowId === row.id) return;
+            const previous = row.codigoInstitucional?.match(/^\d+/)?.[0];
+            const draft = previous && Number(previous) > 0 ? previous : String(titleRegistrationSuggestion.current ?? '');
+            setRegistrationEdit({ rowId: row.id, draft });
+          }}
           getRowId={(row) => row.id}
           initialState={{ pagination: { paginationModel: { page: 0, pageSize: 30 } } }}
         />
       </Paper>
 
       <Menu anchorEl={rowMenuAnchor} open={Boolean(rowMenuAnchor)} onClose={() => setRowMenuAnchor(null)} disableScrollLock>
-        <MenuItem disabled={!canGenerate || !activeRow || generationInProgress} onClick={() => activeRow && void handleGenerate([activeRow])}>
+        <MenuItem disabled={!canGenerate || !activeRow || generationInProgress || savingRegistration} onClick={() => activeRow && void handleGenerate([activeRow])}>
           <PlayArrowIcon fontSize="small" sx={{ mr: 1 }} />
           Generar
         </MenuItem>

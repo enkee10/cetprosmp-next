@@ -9,7 +9,7 @@ const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u0
 export async function fillWordTemplate(template: Buffer, input: Record<string, string | number | null | undefined>) {
   const values = new Map(Object.entries(input).filter(([, value]) => value !== null && value !== undefined && value !== "")
     .map(([key, value]) => [normalize(key), String(value)]));
-  const literals = Object.keys(input).filter(key => !key.startsWith("[") && values.has(normalize(key)));
+  const literals = Object.keys(input).filter(key => !(key.startsWith("[") && key.endsWith("]")) && values.has(normalize(key)));
   const zip = await JSZip.loadAsync(template);
   for (const file of zip.file(/^word\/(?:document|header\d+|footer\d+|footnotes|endnotes)\.xml$/)) {
     const doc = new DOMParser().parseFromString(await file.async("string"), "application/xml");
@@ -27,7 +27,11 @@ export async function fillWordTemplate(template: Buffer, input: Record<string, s
       });
       const matches = Array.from(text.matchAll(/\[[^\[\]]+\]/g)).map(match => ({ key: match[0], start: match.index! }));
       for (const key of literals) {
-        for (let start = text.indexOf(key); start >= 0; start = text.indexOf(key, start + key.length)) matches.push({ key, start });
+        for (let start = text.indexOf(key); start >= 0; start = text.indexOf(key, start + key.length)) {
+          const overlaps = matches.some(match => values.has(normalize(match.key))
+            && match.start < start + key.length && start < match.start + match.key.length);
+          if (!overlaps) matches.push({ key, start });
+        }
       }
       for (const { key, start } of matches.sort((a, b) => b.start - a.start)) {
         const value = values.get(normalize(key));

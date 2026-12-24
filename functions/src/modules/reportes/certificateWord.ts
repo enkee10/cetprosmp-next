@@ -1,4 +1,5 @@
 import { DOMParser, XMLSerializer, type Document, type Element } from "@xmldom/xmldom";
+import { createHash } from "node:crypto";
 import JSZip from "jszip";
 import {
   CERTIFICATE_TABLE_HEIGHT_POINTS, certificateMinimumRowHeights, certificateTextHeight, distributeRemainingHeight,
@@ -13,6 +14,7 @@ const PICTURE = "http://schemas.openxmlformats.org/drawingml/2006/picture";
 const COMPATIBILITY = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const PACKAGE_REL = "http://schemas.openxmlformats.org/package/2006/relationships";
+const CONTENT_TYPES = "http://schemas.openxmlformats.org/package/2006/content-types";
 const XML = "http://www.w3.org/XML/1998/namespace";
 const DOCUMENT_PATH = "word/document.xml";
 const RELATIONSHIPS_PATH = "word/_rels/document.xml.rels";
@@ -280,6 +282,28 @@ function certificateBody(doc: Document) {
   return { body, section };
 }
 
+function closeWordSection(body: Element, section: Element) {
+  const blocks = children(body);
+  const lastBlock = blocks[blocks.length - 1];
+  const lastProperties = lastBlock && children(lastBlock, "pPr")[0];
+  const paragraph = lastBlock?.namespaceURI === WORD && lastBlock.localName === "p"
+    && (!lastProperties || !children(lastProperties, "sectPr").length)
+    ? lastBlock
+    : wordElement(body.ownerDocument!, "p");
+  if (!paragraph.parentNode) body.appendChild(paragraph);
+  const properties = children(paragraph, "pPr")[0]
+    ?? paragraph.insertBefore(wordElement(body.ownerDocument!, "pPr"), paragraph.firstChild);
+  properties.appendChild(section);
+}
+
+function numberWordDrawings(block: Element, previous: number) {
+  let id = previous;
+  for (const drawing of descendants(block, "docPr", DRAWING)) {
+    drawing.setAttribute("id", String(++id));
+  }
+  return id;
+}
+
 export async function combineCertificateWordDocuments(files: Buffer[]) {
   if (files.length === 1) return files[0];
   const zip = await JSZip.loadAsync(files[0]);
@@ -304,9 +328,7 @@ export async function combineCertificateWordDocuments(files: Buffer[]) {
 
     if (index) {
       // Use the existing trailing paragraph to end the previous certificate's section.
-      const lastParagraph = children(body, "p").pop()!;
-      const properties = children(lastParagraph, "pPr")[0];
-      properties.appendChild(currentSection);
+      closeWordSection(body, currentSection);
       currentSection = doc.importNode(sourceBody.section, true) as Element;
     } else {
       body.removeChild(currentSection);
@@ -314,9 +336,7 @@ export async function combineCertificateWordDocuments(files: Buffer[]) {
 
     for (const sourceBlock of blocks) {
       const block = index ? doc.importNode(sourceBlock, true) as Element : sourceBlock;
-      for (const drawing of descendants(block, "docPr", DRAWING)) {
-        drawing.setAttribute("id", String(++drawingId));
-      }
+      drawingId = numberWordDrawings(block, drawingId);
       if (avatar) {
         for (const image of descendants(block, "blip", GRAPHIC)) {
           if (image.getAttributeNS(REL, "embed") === AVATAR_RELATIONSHIP) {
@@ -331,4 +351,115 @@ export async function combineCertificateWordDocuments(files: Buffer[]) {
   writeXml(zip, DOCUMENT_PATH, doc);
   writeXml(zip, RELATIONSHIPS_PATH, rels);
   return zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+}
+
+async function wordTemplateSignature(zip: JSZip, doc: Document) {
+  const serializer = new XMLSerializer();
+  const root = doc.documentElement!;
+  const hash = createHash("sha256");
+  for (const attribute of Array.from(root.attributes).sort((a, b) => a.name.localeCompare(b.name))) {
+    hash.update(JSON.stringify([attribute.name, attribute.value]));
+  }
+  for (const element of children(root).filter(element => element.localName !== "body")) {
+    hash.update(serializer.serializeToString(element));
+  }
+  const parts = Object.keys(zip.files).filter(name =>
+    !zip.files[name].dir && name !== DOCUMENT_PATH && !name.startsWith("docProps/"),
+  ).sort();
+  for (const name of parts) {
+    hash.update(name);
+    hash.update(createHash("sha256").update(await zip.files[name].async("nodebuffer")).digest());
+  }
+  return hash.digest("hex");
+}
+
+type TitleWordGroup = {
+  signature: string;
+  original: Buffer;
+  zip: JSZip;
+  doc: Document;
+  body: Element;
+  section: Element;
+  count: number;
+  drawingId: number;
+};
+
+async function finishTitleWordGroup(group: TitleWordGroup) {
+  if (group.count === 1) return group.original;
+  group.body.appendChild(group.section);
+  writeXml(group.zip, DOCUMENT_PATH, group.doc);
+  return group.zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+}
+
+async function joinDifferentWordTemplates(groups: Buffer[]) {
+  const zip = await JSZip.loadAsync(groups[0]);
+  const doc = await readXml(zip, DOCUMENT_PATH);
+  const { body, section } = certificateBody(doc);
+  const relationships = await readXml(zip, RELATIONSHIPS_PATH);
+  const contentTypes = await readXml(zip, "[Content_Types].xml");
+  const sectionCopy = section.cloneNode(true) as Element;
+  body.removeChild(section);
+  closeWordSection(body, section);
+
+  // Word imports each alternate package with its own styles, fonts and page settings.
+  for (const [index, bytes] of groups.slice(1).entries()) {
+    const id = `rIdTitleBatchChunk${index + 1}`;
+    const part = `title-batch/section-${index + 1}.docx`;
+    zip.file(`word/${part}`, bytes);
+    const relationship = relationships.createElementNS(PACKAGE_REL, "Relationship");
+    relationship.setAttribute("Id", id);
+    relationship.setAttribute("Type", `${REL}/aFChunk`);
+    relationship.setAttribute("Target", part);
+    relationships.documentElement!.appendChild(relationship);
+
+    const override = contentTypes.createElementNS(CONTENT_TYPES, "Override");
+    override.setAttribute("PartName", `/word/${part}`);
+    override.setAttribute("ContentType", `${WORD_CONTENT_TYPE}.main+xml`);
+    contentTypes.documentElement!.appendChild(override);
+
+    const chunk = wordElement(doc, "altChunk");
+    chunk.setAttributeNS(REL, "r:id", id);
+    const properties = wordElement(doc, "altChunkPr");
+    properties.appendChild(wordElement(doc, "matchSrc"));
+    chunk.appendChild(properties);
+    body.appendChild(chunk);
+    if (index < groups.length - 2) closeWordSection(body, sectionCopy.cloneNode(true) as Element);
+  }
+  body.appendChild(sectionCopy);
+  writeXml(zip, DOCUMENT_PATH, doc);
+  writeXml(zip, RELATIONSHIPS_PATH, relationships);
+  writeXml(zip, "[Content_Types].xml", contentTypes);
+  return zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+}
+
+/** Merge consecutive copies of the same template without duplicating its images and embedded fonts. */
+export async function combineTitleWordDocuments(files: AsyncIterable<Buffer> | Iterable<Buffer>) {
+  const groups: Buffer[] = [];
+  let group: TitleWordGroup | undefined;
+  for await (const original of files) {
+    const zip = await JSZip.loadAsync(original);
+    const doc = await readXml(zip, DOCUMENT_PATH);
+    const signature = await wordTemplateSignature(zip, doc);
+    const { body, section } = certificateBody(doc);
+    if (group?.signature !== signature) {
+      if (group) groups.push(await finishTitleWordGroup(group));
+      body.removeChild(section);
+      let drawingId = 0;
+      for (const block of children(body)) drawingId = numberWordDrawings(block, drawingId);
+      group = { signature, original, zip, doc, body, section, count: 1, drawingId };
+      continue;
+    }
+
+    closeWordSection(group.body, group.section);
+    group.section = group.doc.importNode(section, true) as Element;
+    for (const block of children(body).filter(block => block !== section)) {
+      const copy = group.doc.importNode(block, true) as Element;
+      group.drawingId = numberWordDrawings(copy, group.drawingId);
+      group.body.appendChild(copy);
+    }
+    group.count++;
+  }
+  if (!group) throw new Error("Se necesita un documento Word para preparar el lote.");
+  groups.push(await finishTitleWordGroup(group));
+  return groups.length === 1 ? groups[0] : joinDifferentWordTemplates(groups);
 }

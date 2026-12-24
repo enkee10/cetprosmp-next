@@ -118,15 +118,23 @@ async function main() {
     usesOpcionOcupacionalRules: name => name === 'Opción Ocupacional', semestreCodigo: () => '262',
     getModuloDisplayName: () => 'Module', certificadoGrupoModuloLabel: () => 'Group',
     certificadoItemKey: item => `${item.grupoModuloId}:${item.moduloEstudianteId}`,
+    titlePlanKey: (userId, planId) => `${userId}:${planId}`,
+    getCarreraName: () => 'Peluquería',
     getUserDisplayName: user => user.nombre, cleanText: value => String(value || ''),
   };
   const build = extract('functions/src/modules/reportes/handlers.ts', [
-    'buildCertificadoTituloRows', 'filterApprovedTitleStudents', 'filterApprovedDocumentStudents', 'formatDocumentOptions',
+    'buildCertificadoTituloRows', 'filterApprovedTitleStudents', 'filterApprovedDocumentStudents', 'formatDocumentOptions', 'groupTitleRows',
   ], dependencies, 'buildCertificadoTituloRows');
   assert.deepEqual((await build(true)).estudiantes.map(row => row.moduloEstudianteId), [12], 'Only the student who finished the entire programme appears in Titles');
   assert.equal(optionsSinEfsrt, false);
   assert.deepEqual((await build()).estudiantes.map(row => row.moduloEstudianteId), [12, 22], 'Certificates still require only the selected module');
   assert.equal(optionsSinEfsrt, true);
+  candidates.push({ grupoModuloId: 51, moduloEstudianteId: 11, promedioFinal: 13, grupoModulo: group(51, 5), moduloEstudiante: student(11, 100) });
+  const grouped = (await build(true)).estudiantes;
+  assert.equal(grouped.length, 1);
+  assert.equal(grouped[0].programaPlanNombre, 'Peluquería - Plan 7');
+  assert.deepEqual(grouped[0].grupoModuloIds.sort((a, b) => a - b), [51, 61]);
+  candidates.pop();
   for (const setting of [true, false]) {
     bypassEfsrt = setting;
     history[0].practices[0].promedioFinal = null;
@@ -144,13 +152,17 @@ async function main() {
   const generate = extract('functions/src/modules/reportes/handlers.ts', ['generateTituloPrograma'], {
     dataConnect, approvedTitleCandidates: titles.approvedTitleCandidates, https: { HttpsError },
     buildReporteData: async () => ({ opcionOcupacional: false, grupoModulo: { ...group(61, 6), moduloId: 6 }, estudiantes: [student(12, 100)] }),
-    readTitleDocuments: async () => { documentReads++; throw passed; },
+    titlePlanKey: dependencies.titlePlanKey, getCarreraName: dependencies.getCarreraName,
+    programmeResolutionNumber: () => 27,
+    getPersonalName: () => '', studentSex: () => '', certificadoFileName: () => '',
+    semestreCodigo: () => '262', semestreTitulo: () => '2026-2', TITLE_SEQUENCE_ATTEMPTS: 1,
+    readTitlePlanDocuments: async () => { documentReads++; throw passed; },
   }, 'generateTituloPrograma');
   history[0].practices[0].promedioFinal = null;
-  await assert.rejects(generate([], { grupoModuloId: 61, moduloEstudianteId: 12 }), error => error.code === 'failed-precondition' && /todos los módulos/.test(error.message));
+  await assert.rejects(generate([], { grupoModuloId: 61, moduloEstudianteId: 12 }, new Set()), error => error.code === 'failed-precondition' && /todos los módulos/.test(error.message));
   assert.equal(documentReads, 0);
   reset();
-  await assert.rejects(generate([], { grupoModuloId: 61, moduloEstudianteId: 12 }), error => error === passed);
+  await assert.rejects(generate([], { grupoModuloId: 61, moduloEstudianteId: 12 }, new Set()), error => error === passed);
   assert.equal(documentReads, 1);
   console.log('Títulos: programa completo, unidades y EFSRT por módulo, historial entre semestres, aislamiento de estudiantes, recursados, listado y bloqueo al generar: correctos.');
 }

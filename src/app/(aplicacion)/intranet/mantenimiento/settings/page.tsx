@@ -46,6 +46,7 @@ type CertificateNumberSettings = {
 };
 
 type TitleNumberSettings = { enabled: boolean; nextNumber: number };
+type ExpeditoNumberSettings = TitleNumberSettings & { reportNumber: number };
 
 const getSemestreLabel = (semestre: SemestreOption) =>
   semestre.titulo || semestre.nombre || `Semestre ${semestre.id}`;
@@ -188,6 +189,9 @@ export default function SettingsPage() {
   const [titleEnabledDraft, setTitleEnabledDraft] = useState<boolean | null>(null);
   const [titleNumberDraft, setTitleNumberDraft] = useState<string | null>(null);
   const [savingTitleNumber, setSavingTitleNumber] = useState(false);
+  const [expeditoNumbers, setExpeditoNumbers] = useState<ExpeditoNumberSettings | null>(null);
+  const [expeditoDraft, setExpeditoDraft] = useState<{ enabled?: boolean; nextNumber?: string; reportNumber?: string }>({});
+  const [savingExpedito, setSavingExpedito] = useState(false);
   const [titleIssueDate, setTitleIssueDate] = useState<string>();
   const [titleIssueDateDraft, setTitleIssueDateDraft] = useState<string>();
   const [savingTitleIssueDate, setSavingTitleIssueDate] = useState(false);
@@ -199,6 +203,14 @@ export default function SettingsPage() {
 
   const canViewSettings = can('settings', 'view');
   const canEditSettings = can('settings', 'edit');
+  const expeditoEnabled = expeditoDraft.enabled ?? expeditoNumbers?.enabled ?? true;
+  const expeditoNext = expeditoDraft.nextNumber ?? String(expeditoNumbers?.nextNumber ?? '');
+  const expeditoReport = expeditoDraft.reportNumber ?? String(expeditoNumbers?.reportNumber ?? '');
+  const validExpeditoNext = !expeditoEnabled || (/^\d+$/.test(expeditoNext)
+    && Number(expeditoNext) >= (expeditoNumbers?.nextNumber ?? 1) && Number(expeditoNext) <= 2_147_483_646);
+  const validExpeditoReport = /^\d+$/.test(expeditoReport) && Number(expeditoReport) > 0 && Number(expeditoReport) <= 2_147_483_646;
+  const expeditoChanged = expeditoNumbers !== null && (expeditoEnabled !== expeditoNumbers.enabled
+    || (expeditoEnabled && Number(expeditoNext) !== expeditoNumbers.nextNumber) || Number(expeditoReport) !== expeditoNumbers.reportNumber);
   const certificateNextNumber = certificateNumbers?.nextNumber ?? null;
   const certificateNumber = /^\d+$/.test(certificateNumberDraft) ? Number(certificateNumberDraft) : NaN;
   const certificateNumberChanged = certificateNumber !== certificateNextNumber;
@@ -279,6 +291,19 @@ export default function SettingsPage() {
       console.error('Error loading title number:', error);
       if (!active) return;
       setMessage('No se pudo cargar el número de título siguiente.');
+      setMessageSeverity('error');
+    });
+    return () => { active = false; };
+  }, [canViewSettings, loadingPermissions]);
+
+  useEffect(() => {
+    if (loadingPermissions || !canViewSettings) return;
+    let active = true;
+    void httpsCallable<undefined, ExpeditoNumberSettings>(functions, 'getExpeditoNumbers')().then(({ data }) => {
+      if (active) setExpeditoNumbers(data);
+    }).catch(() => {
+      if (!active) return;
+      setMessage('No se pudo cargar la numeración de Expedito.');
       setMessageSeverity('error');
     });
     return () => { active = false; };
@@ -369,6 +394,33 @@ export default function SettingsPage() {
       setMessageSeverity('error');
     } finally {
       setSavingTitleNumber(false);
+    }
+  };
+
+  const handleSaveExpeditoNumbers = async () => {
+    if (!canEditSettings || !expeditoNumbers || !expeditoChanged || !validExpeditoNext || !validExpeditoReport || savingExpedito) return;
+    setSavingExpedito(true);
+    setMessage(null);
+    try {
+      const saveNumbers = httpsCallable<Partial<ExpeditoNumberSettings>, ExpeditoNumberSettings>(functions, 'saveExpeditoNumbers');
+      const { data } = await saveNumbers({
+        ...(expeditoEnabled !== expeditoNumbers.enabled ? { enabled: expeditoEnabled } : {}),
+        ...(expeditoEnabled && Number(expeditoNext) !== expeditoNumbers.nextNumber ? { nextNumber: Number(expeditoNext) } : {}),
+        ...(Number(expeditoReport) !== expeditoNumbers.reportNumber ? { reportNumber: Number(expeditoReport) } : {}),
+      });
+      setExpeditoNumbers(data);
+      setExpeditoDraft({});
+      setMessage('Numeración de Expedito guardada.');
+      setMessageSeverity('success');
+    } catch (error) {
+      const result = error as { message?: string; details?: TitleNumberSettings };
+      if (typeof result.details?.nextNumber === 'number') {
+        setExpeditoNumbers({ ...expeditoNumbers, ...result.details });
+      }
+      setMessage(result.message || 'No se pudo guardar la numeración de Expedito.');
+      setMessageSeverity('error');
+    } finally {
+      setSavingExpedito(false);
     }
   };
 
@@ -1137,6 +1189,37 @@ export default function SettingsPage() {
               onClick={() => void handleSaveTitleIssueDate()}
             >
               {savingTitleIssueDate ? 'Guardando…' : 'Guardar fecha del título'}
+            </Button>
+          </Stack>
+          <FormControlLabel label="Activar numeración de expedientes" control={<Switch
+            checked={expeditoEnabled}
+            disabled={!canEditSettings || !expeditoNumbers || savingExpedito}
+            onChange={(_, enabled) => setExpeditoDraft(current => ({ ...current, enabled }))}
+          />} />
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'flex-start' }}>
+            <TextField
+              label="Siguiente número de Resolución de Expedito"
+              value={expeditoNext}
+              disabled={!expeditoEnabled || !canEditSettings || !expeditoNumbers || savingExpedito}
+              onChange={(event) => setExpeditoDraft(current => ({ ...current, nextNumber: event.target.value }))}
+              error={Boolean(expeditoNumbers && !validExpeditoNext)}
+              slotProps={{ htmlInput: { inputMode: 'numeric' } }}
+              size="small" fullWidth
+            />
+            <TextField
+              label="Número de resolución de Expedito"
+              value={expeditoReport}
+              disabled={!canEditSettings || !expeditoNumbers || savingExpedito}
+              onChange={(event) => setExpeditoDraft(current => ({ ...current, reportNumber: event.target.value }))}
+              error={Boolean(expeditoNumbers && !validExpeditoReport)}
+              slotProps={{ htmlInput: { inputMode: 'numeric' } }}
+              size="small" fullWidth
+            />
+            <Button variant="outlined" sx={{ whiteSpace: 'nowrap' }}
+              disabled={!canEditSettings || !expeditoChanged || !validExpeditoNext || !validExpeditoReport || savingExpedito}
+              onClick={() => void handleSaveExpeditoNumbers()}
+            >
+              {savingExpedito ? 'Guardando…' : 'Guardar números de Expedito'}
             </Button>
           </Stack>
         </Stack>

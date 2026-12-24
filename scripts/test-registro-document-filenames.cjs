@@ -5,16 +5,16 @@ const filename = path.resolve(process.argv[2] || 'functions', 'lib/modules/repor
 const loaded = new Module(filename, module);
 loaded.filename = filename; loaded.paths = Module._nodeModulePaths(path.dirname(filename));
 const saves = [], records = [], certificates = [];
-const storedWords = new Map();
+const storedFiles = new Map();
 const originalRequire = loaded.require.bind(loaded);
 loaded.require = name => {
   if (name === 'firebase-admin/storage') return {getStorage: () => ({bucket: () => ({name:'test-bucket',file: objectPath => ({
     save: async (buffer,options) => saves.push({objectPath,buffer,options}),
-    download: async () => { assert(storedWords.has(objectPath)); return [storedWords.get(objectPath)]; },
+    download: async () => { assert(storedFiles.has(objectPath)); return [storedFiles.get(objectPath)]; },
   })})})};
-  if (name === '../core/dataConnectCore.js') return {dataConnect:{executeGraphql:async query=>{
+  if (name === '../core/dataConnectCore.js') return {dataConnect:{executeGraphqlRead:async (query, {variables})=>{
     assert.match(query, /ListCertificadoTituloDocumentosManual/);
-    return {data:{certificadoTituloDocumentos:certificates}};
+    return {data:{certificadoTituloDocumentos:certificates.filter(row=>row.tipoDocumento===variables.tipoDocumento)}};
   }}};
   if (name === '../core/permissions.js') return {requirePermission:async()=>{}};
   if (name === '../datos-generales/service.js') return {getDatosGeneralesGlobales:async()=>({})};
@@ -86,7 +86,7 @@ function downloadedName(save) {
   for (const item of items) {
     const excelPath = `certificado-${item.moduloEstudianteId}.docx`;
     certificates.push({...item, tipoDocumento:'certificado', excelPath});
-    storedWords.set(excelPath, template);
+    storedFiles.set(excelPath, template);
   }
   const batch = await loaded.exports.descargarCertificadosTitulosSeleccionados.run({tipoDocumento:'certificado',formato:'word',items},{});
   const savedWord = saves.at(-1);
@@ -94,5 +94,35 @@ function downloadedName(save) {
   assert.match(batch.file.path, /\/lotes\/certificado-.*\.docx$/);
   assert.match(savedWord.options.metadata.contentDisposition, /^attachment; filename="certificado-.*\.docx"/);
   assert.equal(savedWord.options.contentType, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+
+  const {PDFDocument}=loaded.require('pdf-lib');
+  const JSZip=loaded.require('jszip');
+  for(const tipoDocumento of ['titulo','resolucion-expedito']){
+    const sizes=tipoDocumento==='titulo'?[501,502]:[601,602];
+    for(const [index,item] of items.entries()){
+      const pdfPath=`${tipoDocumento}-${item.moduloEstudianteId}.pdf`;
+      const excelPath=`${tipoDocumento}-${item.moduloEstudianteId}.docx`;
+      const pdf=await PDFDocument.create();
+      pdf.addPage([sizes[index],700]);
+      const zip=await JSZip.loadAsync(template);
+      const original=await zip.file('word/document.xml').async('string');
+      zip.file('word/document.xml',original.replace(/<w:body>/,`<w:body><w:p><w:r><w:t>Lote ${tipoDocumento} ${item.moduloEstudianteId}</w:t></w:r></w:p>`));
+      storedFiles.set(pdfPath,Buffer.from(await pdf.save()));
+      storedFiles.set(excelPath,await zip.generateAsync({type:'nodebuffer'}));
+      certificates.push({...item,tipoDocumento,pdfPath,excelPath});
+    }
+    const reverse=items.slice().reverse();
+    const pdf=await loaded.exports.descargarCertificadosTitulosSeleccionados.run({tipoDocumento,formato:'pdf',items:reverse},{});
+    assert.equal(pdf.file.path,saves.at(-1).objectPath);
+    assert.match(saves.at(-1).options.metadata.contentDisposition,/^inline;/);
+    assert.deepEqual((await PDFDocument.load(saves.at(-1).buffer)).getPages().map(page=>page.getWidth()),sizes.slice().reverse());
+    const word=await loaded.exports.descargarCertificadosTitulosSeleccionados.run({tipoDocumento,formato:'word',items:reverse},{});
+    assert.equal(word.file.path,saves.at(-1).objectPath);
+    assert.match(saves.at(-1).options.metadata.contentDisposition,/^attachment;/);
+    const combined=await JSZip.loadAsync(saves.at(-1).buffer);
+    const xml=await combined.file('word/document.xml').async('string');
+    assert(xml.includes(`Lote ${tipoDocumento} 2`)&&xml.includes(`Lote ${tipoDocumento} 1`));
+    assert(xml.indexOf(`Lote ${tipoDocumento} 2`)<xml.indexOf(`Lote ${tipoDocumento} 1`));
+  }
   console.log('Correcto: nombres de Acta/Nomina, semestre, PDF/Excel, tildes, descarga individual, fallback y otros reportes. Sin acceso a datos ni almacenamiento reales.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

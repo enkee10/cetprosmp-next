@@ -10,7 +10,7 @@ import { requireAuthenticated, requirePermission } from "../core/permissions.js"
 import { DataConnectAppSetting, DataConnectAppSettingInput } from "../core/types.js";
 import { HIDE_OCCUPATIONAL_CURRICULUM_KEY } from "../planes/visibilityPolicy.js";
 import { certificateNumberSettings, readCertificateSequence, updateCertificateNumberSettings } from "../reportes/certificateSequence.js";
-import { readTitleSequence, titleNumberSettings, updateTitleNumberSettings } from "../reportes/titleSequence.js";
+import { isValidTitleNumber, occupiedTitleNumbers, readTitleSequence, titleNumberSettings, titleYear, updateTitleNumberSettings } from "../reportes/titleSequence.js";
 import { getDateOnlyParts } from "../../shared/appDateTime.js";
 
 const USE_CROPPED_PHOTO_AS_STUDENT_AVATAR_KEY =
@@ -60,6 +60,7 @@ const CURRICULAR_SESSION_RESOURCES_KEY =
 const SHOW_REGISTRO_STUDENT_EDIT_BUTTON_KEY =
   "registroAuxiliar.mostrarBotonEditarEstudiantes";
 const TITLE_ISSUE_DATE_KEY = "certificadosTitulos.fechaEmisionTitulo";
+const EXPEDITO_REPORT_NUMBER_KEY = "certificadosTitulos.numeroInformeExpedito";
 export const REGISTRO_AUXILIAR_HISTORICO_KEY = "registroAuxiliar.permitirSemestresAnterioresDocentes";
 const REGISTRO_CAPACITY_AVERAGES_KEY = "registroAuxiliar.mostrarPromediosPorCapacidad";
 const REGISTRO_PRINT_CAPACITY_AVERAGES_KEY = "registroAuxiliar.mostrarPromediosPorCapacidadImpresion";
@@ -133,6 +134,12 @@ const normalizeHexColor = (value: unknown, fallback = "#ffffff") => {
 };
 
 const SETTING_DEFINITIONS: Record<string, SettingDefinition> = {
+  [EXPEDITO_REPORT_NUMBER_KEY]: {
+    section: "certificadosTitulos",
+    label: "Número de resolución de Expedito",
+    valueType: "integer",
+    defaultValue: 9,
+  },
   [TITLE_ISSUE_DATE_KEY]: {
     section: "certificadosTitulos",
     label: "Fecha de emisión del título",
@@ -701,12 +708,37 @@ export const saveCertificateNextNumber = https.onCall(async (data, context) => {
 
 export const getTitleNextNumber = https.onCall(async (_data, context) => {
   await requirePermission(context, "settings", "view");
-  return titleNumberSettings(await readTitleSequence());
+  const year = titleYear();
+  const [counter, occupied] = await Promise.all([readTitleSequence(), occupiedTitleNumbers(year)]);
+  return titleNumberSettings(counter, year, occupied);
 });
 
 export const saveTitleNextNumber = https.onCall(async (data, context) => {
   await requirePermission(context, "settings", "edit");
   return updateTitleNumberSettings(data?.enabled, data?.nextNumber);
+});
+
+export async function getConfiguredExpeditoReportNumber() {
+  return (await getSettingByKey(EXPEDITO_REPORT_NUMBER_KEY))?.intValue ?? 9;
+}
+
+export const getExpeditoNumbers = https.onCall(async (_data, context) => {
+  await requirePermission(context, "settings", "view");
+  const year = titleYear();
+  const [counter, occupied, reportNumber] = await Promise.all([
+    readTitleSequence("expedito"), occupiedTitleNumbers(year, "expedito"), getConfiguredExpeditoReportNumber(),
+  ]);
+  return { ...titleNumberSettings(counter, year, occupied, "expedito"), reportNumber };
+});
+
+export const saveExpeditoNumbers = https.onCall(async (data, context) => {
+  await requirePermission(context, "settings", "edit");
+  if (data?.reportNumber !== undefined && !isValidTitleNumber(data.reportNumber)) {
+    throw new https.HttpsError("invalid-argument", "Ingresa un número entero positivo para el informe.");
+  }
+  const sequence = await updateTitleNumberSettings(data?.enabled, data?.nextNumber, "expedito");
+  if (data?.reportNumber !== undefined) await upsertSetting(EXPEDITO_REPORT_NUMBER_KEY, data.reportNumber);
+  return { ...sequence, reportNumber: await getConfiguredExpeditoReportNumber() };
 });
 
 export async function getConfiguredTitleIssueDate() {

@@ -3667,6 +3667,33 @@ extend type CertificadoTituloDocumento {
   """
   _count: Int! @fdc_generated(from: "CertificadoTituloDocumento.", purpose: QUERY_COUNT)
   """
+  ✨ Count the number of rows in the `CertificadoTituloDocumento` table where the `anioExpedito` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  anioExpedito_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "CertificadoTituloDocumento.anioExpedito", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `CertificadoTituloDocumento` table where the `anioRegistroTitulo` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  anioRegistroTitulo_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "CertificadoTituloDocumento.anioRegistroTitulo", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `CertificadoTituloDocumento` table where the `claveTituloPlan` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  claveTituloPlan_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "CertificadoTituloDocumento.claveTituloPlan", purpose: QUERY_COUNT)
+  """
   ✨ Count the number of rows in the `CertificadoTituloDocumento` table where the `codigoInstitucional` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
   """
   codigoInstitucional_count(
@@ -3730,6 +3757,15 @@ extend type CertificadoTituloDocumento {
     distinct: Boolean = false
   ): Int! @fdc_generated(from: "CertificadoTituloDocumento.moduloEstudianteId", purpose: QUERY_COUNT)
   """
+  ✨ Count the number of rows in the `CertificadoTituloDocumento` table where the `numeroExpedito` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  numeroExpedito_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "CertificadoTituloDocumento.numeroExpedito", purpose: QUERY_COUNT)
+  """
   ✨ Count the number of rows in the `CertificadoTituloDocumento` table where the `numeroTitulo` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
   """
   numeroTitulo_count(
@@ -3757,6 +3793,15 @@ extend type CertificadoTituloDocumento {
     distinct: Boolean = false
   ): Int! @fdc_generated(from: "CertificadoTituloDocumento.pdfUrl", purpose: QUERY_COUNT)
   """
+  ✨ Count the number of rows in the `CertificadoTituloDocumento` table where the `registroTituloAsignado` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  registroTituloAsignado_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "CertificadoTituloDocumento.registroTituloAsignado", purpose: QUERY_COUNT)
+  """
   ✨ Count the number of rows in the `CertificadoTituloDocumento` table where the `semestreCodigo` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
   """
   semestreCodigo_count(
@@ -3774,6 +3819,24 @@ extend type CertificadoTituloDocumento {
     """
     distinct: Boolean = false
   ): Int! @fdc_generated(from: "CertificadoTituloDocumento.tipoDocumento", purpose: QUERY_COUNT)
+  """
+  ✨ Sum the `anioExpedito` field in the `CertificadoTituloDocumento` table.
+  """
+  anioExpedito_sum(
+    """
+    Set to true to sum the distinct values.
+    """
+    distinct: Boolean = false
+  ): Int @fdc_generated(from: "CertificadoTituloDocumento.anioExpedito", purpose: QUERY_SUM)
+  """
+  ✨ Sum the `anioRegistroTitulo` field in the `CertificadoTituloDocumento` table.
+  """
+  anioRegistroTitulo_sum(
+    """
+    Set to true to sum the distinct values.
+    """
+    distinct: Boolean = false
+  ): Int @fdc_generated(from: "CertificadoTituloDocumento.anioRegistroTitulo", purpose: QUERY_SUM)
   """
   ✨ Sum the `grupoModuloId` field in the `CertificadoTituloDocumento` table.
   """
@@ -3802,6 +3865,15 @@ extend type CertificadoTituloDocumento {
     distinct: Boolean = false
   ): Int @fdc_generated(from: "CertificadoTituloDocumento.moduloEstudianteId", purpose: QUERY_SUM)
   """
+  ✨ Sum the `numeroExpedito` field in the `CertificadoTituloDocumento` table.
+  """
+  numeroExpedito_sum(
+    """
+    Set to true to sum the distinct values.
+    """
+    distinct: Boolean = false
+  ): Int @fdc_generated(from: "CertificadoTituloDocumento.numeroExpedito", purpose: QUERY_SUM)
+  """
   ✨ Sum the `numeroTitulo` field in the `CertificadoTituloDocumento` table.
   """
   numeroTitulo_sum(
@@ -3810,6 +3882,24 @@ extend type CertificadoTituloDocumento {
     """
     distinct: Boolean = false
   ): Int @fdc_generated(from: "CertificadoTituloDocumento.numeroTitulo", purpose: QUERY_SUM)
+  """
+  ✨ Average the `anioExpedito` field in the `CertificadoTituloDocumento` table.
+  """
+  anioExpedito_avg(
+    """
+    Set to true to average the distinct values.
+    """
+    distinct: Boolean = false
+  ): Float @fdc_generated(from: "CertificadoTituloDocumento.anioExpedito", purpose: QUERY_AVG)
+  """
+  ✨ Average the `anioRegistroTitulo` field in the `CertificadoTituloDocumento` table.
+  """
+  anioRegistroTitulo_avg(
+    """
+    Set to true to average the distinct values.
+    """
+    distinct: Boolean = false
+  ): Float @fdc_generated(from: "CertificadoTituloDocumento.anioRegistroTitulo", purpose: QUERY_AVG)
   """
   ✨ Average the `grupoModuloId` field in the `CertificadoTituloDocumento` table.
   """
@@ -3838,6 +3928,15 @@ extend type CertificadoTituloDocumento {
     distinct: Boolean = false
   ): Float @fdc_generated(from: "CertificadoTituloDocumento.moduloEstudianteId", purpose: QUERY_AVG)
   """
+  ✨ Average the `numeroExpedito` field in the `CertificadoTituloDocumento` table.
+  """
+  numeroExpedito_avg(
+    """
+    Set to true to average the distinct values.
+    """
+    distinct: Boolean = false
+  ): Float @fdc_generated(from: "CertificadoTituloDocumento.numeroExpedito", purpose: QUERY_AVG)
+  """
   ✨ Average the `numeroTitulo` field in the `CertificadoTituloDocumento` table.
   """
   numeroTitulo_avg(
@@ -3846,6 +3945,14 @@ extend type CertificadoTituloDocumento {
     """
     distinct: Boolean = false
   ): Float @fdc_generated(from: "CertificadoTituloDocumento.numeroTitulo", purpose: QUERY_AVG)
+  """
+  ✨ Minimum of the `anioExpedito` field in the `CertificadoTituloDocumento` table.
+  """
+  anioExpedito_min: Int @fdc_generated(from: "CertificadoTituloDocumento.anioExpedito", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `anioRegistroTitulo` field in the `CertificadoTituloDocumento` table.
+  """
+  anioRegistroTitulo_min: Int @fdc_generated(from: "CertificadoTituloDocumento.anioRegistroTitulo", purpose: QUERY_MIN)
   """
   ✨ Minimum of the `generadoEn` field in the `CertificadoTituloDocumento` table.
   """
@@ -3863,9 +3970,21 @@ extend type CertificadoTituloDocumento {
   """
   moduloEstudianteId_min: Int @fdc_generated(from: "CertificadoTituloDocumento.moduloEstudianteId", purpose: QUERY_MIN)
   """
+  ✨ Minimum of the `numeroExpedito` field in the `CertificadoTituloDocumento` table.
+  """
+  numeroExpedito_min: Int @fdc_generated(from: "CertificadoTituloDocumento.numeroExpedito", purpose: QUERY_MIN)
+  """
   ✨ Minimum of the `numeroTitulo` field in the `CertificadoTituloDocumento` table.
   """
   numeroTitulo_min: Int @fdc_generated(from: "CertificadoTituloDocumento.numeroTitulo", purpose: QUERY_MIN)
+  """
+  ✨ Maximum of the `anioExpedito` field in the `CertificadoTituloDocumento` table.
+  """
+  anioExpedito_max: Int @fdc_generated(from: "CertificadoTituloDocumento.anioExpedito", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `anioRegistroTitulo` field in the `CertificadoTituloDocumento` table.
+  """
+  anioRegistroTitulo_max: Int @fdc_generated(from: "CertificadoTituloDocumento.anioRegistroTitulo", purpose: QUERY_MAX)
   """
   ✨ Maximum of the `generadoEn` field in the `CertificadoTituloDocumento` table.
   """
@@ -3882,6 +4001,10 @@ extend type CertificadoTituloDocumento {
   ✨ Maximum of the `moduloEstudianteId` field in the `CertificadoTituloDocumento` table.
   """
   moduloEstudianteId_max: Int @fdc_generated(from: "CertificadoTituloDocumento.moduloEstudianteId", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `numeroExpedito` field in the `CertificadoTituloDocumento` table.
+  """
+  numeroExpedito_max: Int @fdc_generated(from: "CertificadoTituloDocumento.numeroExpedito", purpose: QUERY_MAX)
   """
   ✨ Maximum of the `numeroTitulo` field in the `CertificadoTituloDocumento` table.
   """

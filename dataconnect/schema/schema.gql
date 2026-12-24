@@ -775,10 +775,15 @@ type RegistroAcademicoDocumento @table(name: "registro_academico_documentos", si
   grupoModuloId: Int! @col(name: "grupo_modulo_id")
 }
 
-type CertificadoTituloDocumento @table(name: "certificado_titulo_documentos", singular: "certificadoTituloDocumento", plural: "certificadoTituloDocumentos") @unique(fields: ["tipoDocumento", "grupoModulo", "moduloEstudiante"]) @index(fields: ["grupoModuloId"]) @index(fields: ["moduloEstudianteId"]) {
+type CertificadoTituloDocumento @table(name: "certificado_titulo_documentos", singular: "certificadoTituloDocumento", plural: "certificadoTituloDocumentos") @unique(fields: ["tipoDocumento", "grupoModulo", "moduloEstudiante"]) @unique(fields: ["anioRegistroTitulo", "numeroTitulo"]) @unique(fields: ["anioExpedito", "numeroExpedito"]) @unique(fields: ["claveTituloPlan"]) @index(fields: ["grupoModuloId"]) @index(fields: ["moduloEstudianteId"]) {
   id: Int! @col(dataType: "serial")
   tipoDocumento: String! @col(name: "tipo_documento")
   numeroTitulo: Int @col(name: "numero_titulo")
+  numeroExpedito: Int @col(name: "numero_expedito")
+  anioExpedito: Int @col(name: "anio_expedito")
+  anioRegistroTitulo: Int @col(name: "anio_registro_titulo")
+  registroTituloAsignado: String @col(name: "registro_titulo_asignado", dataType: "text")
+  claveTituloPlan: String @col(name: "clave_titulo_plan", dataType: "text")
   codigoInstitucional: String @col(name: "codigo_institucional", dataType: "text")
   semestreCodigo: String @col(name: "semestre_codigo", dataType: "varchar(10)")
   pdfPath: String @col(name: "pdf_path", dataType: "text")

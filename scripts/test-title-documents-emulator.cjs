@@ -3,8 +3,8 @@ process.env.DATA_CONNECT_EMULATOR_HOST ??= '127.0.0.1:9399';
 process.env.GCLOUD_PROJECT ??= 'cetprosmp-2026';
 assert.match(process.env.DATA_CONNECT_EMULATOR_HOST, /^127\.0\.0\.1:\d+$/);
 const { dataConnect } = require('../functions/lib/modules/core/dataConnectCore.js');
-const { readTitleDocuments, saveTitleDocuments, deleteTitleDocumentRecords } = require('../functions/lib/modules/reportes/titleDocuments.js');
-const { isTitleSequenceConflict, readTitleSequence, titleNumberSettings, titleSequenceAdvance, updateTitleNumberSettings } = require('../functions/lib/modules/reportes/titleSequence.js');
+const { editTitleRegistration, readTitleDocuments, saveTitleDocuments, deleteTitleDocumentRecords } = require('../functions/lib/modules/reportes/titleDocuments.js');
+const { isTitleSequenceConflict, occupiedTitleNumbers, readTitleSequence, titleNumberSettings, titleSequenceAdvance, titleYear, updateTitleNumberSettings } = require('../functions/lib/modules/reportes/titleSequence.js');
 const id = 2_000_000_000 + Math.floor(Math.random() * 1000000);
 const query = async (source, variables = { id }) => (await dataConnect.executeGraphql(source, { variables })).data;
 async function main() {
@@ -42,11 +42,18 @@ async function main() {
     await saveTitleDocuments(prepared, []);
     await deleteTitleDocumentRecords(await readTitleDocuments(id, id));
     if (process.env.GCLOUD_PROJECT.startsWith('demo-')) {
+      const planPair = student => prepared.map(row => ({ ...row, moduloEstudianteId: student,
+        ...(row.tipoDocumento === 'titulo' ? { claveTituloPlan: `${id}:${id}` } : {}) }));
+      await saveTitleDocuments(planPair(id), []);
+      await assert.rejects(saveTitleDocuments(planPair(id + 1), []), isTitleSequenceConflict);
+      assert.equal((await readTitleDocuments(id, id + 1)).length, 0, 'Otro módulo no puede registrar otro título del mismo estudiante y plan.');
+      await deleteTitleDocumentRecords(await readTitleDocuments(id, id));
       assert.deepEqual(titleNumberSettings(await readTitleSequence()), { enabled: false, nextNumber: 1 });
       assert.equal(titleSequenceAdvance(await readTitleSequence(), null), null);
       await updateTitleNumberSettings(true, 27);
-      const numbered = (student, number) => prepared.map(row => ({ ...row, moduloEstudianteId: student,
-        ...(row.tipoDocumento === 'titulo' ? { numeroTitulo: number } : {}) }));
+      const numbered = (student, number, year = titleYear()) => prepared.map(row => ({ ...row, moduloEstudianteId: student,
+        ...(row.tipoDocumento === 'titulo' ? { numeroTitulo: number, anioRegistroTitulo: year,
+          codigoInstitucional: `${String(number ?? 0).padStart(4, '0')}-AT-01234567-${year}` } : {}) }));
       const issueNumber = async (student, expectedNumber) => {
         const counter = await readTitleSequence();
         assert.deepEqual(titleNumberSettings(counter), { enabled: true, nextNumber: expectedNumber });
@@ -84,6 +91,30 @@ async function main() {
       await issueNumber(id + 1, 28);
       assert.deepEqual(titleNumberSettings(await readTitleSequence()), { enabled: true, nextNumber: 31 });
       await deleteTitleDocumentRecords(await readTitleDocuments(id, id));
+      const year = titleYear();
+      const buildEdit = (rows, number, previousCode) => {
+        const title = rows.find(row => row.tipoDocumento === 'titulo');
+        return { grupoModuloId: id, moduloEstudianteId: title.moduloEstudianteId, documentoId: title.id,
+          number, previousCode: previousCode ?? title.codigoInstitucional };
+      };
+      const firstYear = await readTitleDocuments(id, id + 1);
+      const secondStudent = await readTitleDocuments(id, id + 2);
+      await saveTitleDocuments(numbered(id, null, year - 1), []);
+      const otherYear = await readTitleDocuments(id, id);
+      await assert.rejects(editTitleRegistration(buildEdit(firstYear, 30)), error => error.code === 'already-exists');
+      const assigned = await editTitleRegistration(buildEdit(firstYear, 27));
+      assert.equal(assigned.registroTituloAsignado, `0027-AT-01234567-${year}`);
+      assert.equal(assigned.codigoInstitucional, `0028-AT-01234567-${year}`);
+      assert.equal(titleNumberSettings(await readTitleSequence()).nextNumber, 28);
+      await assert.rejects(editTitleRegistration(buildEdit(secondStudent, 27)), error => error.code === 'already-exists');
+      const assignedOtherYear = await editTitleRegistration(buildEdit(otherYear, 27));
+      assert.equal(assignedOtherYear.registroTituloAsignado, `0027-AT-01234567-${year - 1}`);
+      assert.deepEqual([...await occupiedTitleNumbers(year)].sort((a, b) => a - b), [27, 30]);
+      assert.deepEqual([...await occupiedTitleNumbers(year - 1)], [27]);
+      await assert.rejects(saveTitleDocuments(numbered(id + 1, 28), firstYear), /cambiaron/);
+      await deleteTitleDocumentRecords(await readTitleDocuments(id, id));
+      assert.equal(titleNumberSettings(await readTitleSequence(), year - 1).nextNumber, 27);
+      assert.equal(titleNumberSettings(await readTitleSequence(), year).nextNumber, 28);
       console.log('Títulos: reutilización del menor número, eliminación concurrente, reversión, configuración y pausa verificadas.');
     }
     const remaining = await query(`query VerifyCertificatePreserved($id:Int!){certificadoTituloDocumentos(where:{grupoModuloId:{eq:$id},moduloEstudianteId:{eq:$id}},limit:10){tipoDocumento}}`);

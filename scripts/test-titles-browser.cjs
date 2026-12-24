@@ -17,6 +17,7 @@ const batchFixture = {
     ...fixture.documentos,
     { ...fixture.documentos[0], id: 4, moduloEstudianteId: 1911, codigoInstitucional: 'CERTIFICADO-HISTORICO' },
     { ...fixture.documentos[1], id: 5, moduloEstudianteId: 1911, codigoInstitucional: null },
+    { ...fixture.documentos[2], id: 6, moduloEstudianteId: 1911 },
   ],
 };
 const mocks = {
@@ -27,26 +28,59 @@ const mocks = {
     window.calls.push({name,input});
     if(name==='listCertificadosTitulosOptions'){
       const data=structuredClone(window.fixture);
+      if(input.tipoDocumento==='titulo')data.nextRegistrationNumber=67;
       if(new URLSearchParams(location.search).has('filtro')&&input.tipoDocumento==='titulo')data.estudiantes=data.estudiantes.slice(0,1);
+      if(new URLSearchParams(location.search).has('semestres')){
+        data.semestres.push({ id: 1, titulo: '2025-1' }, { id: 3, titulo: '2026-1' });
+        data.estudiantes.push(
+          {...data.estudiantes[0], id:'205:1908', grupoModuloId:205, moduloEstudianteId:1908, matriculaId:98,
+            semestreId:1, semestreIds:[1], semestreCodigo:'25-1', estudianteNombre:'PRUEBA HISTÓRICA, Eva'},
+          {...data.estudiantes[0], id:'206:1909', grupoModuloId:206, moduloEstudianteId:1909, matriculaId:99,
+            semestreId:3, semestreIds:[3], semestreCodigo:'26-1', estudianteNombre:'PRUEBA HISTÓRICA, Joel'},
+        );
+      }
+      if(new URLSearchParams(location.search).has('plan')&&input.tipoDocumento==='titulo'){
+        data.estudiantes=[{...data.estudiantes[0], id:'titulo:100:25', grupoModuloId:208, moduloEstudianteId:1911,
+          programaPlanNombre:'Peluquería - Plan 2025-1', documentoKey:'207:1910', semestreIds:[4]},
+          {...data.estudiantes[0], id:'titulo:101:25', estudianteNombre:'PRUEBA LOCAL, Luis', programaPlanNombre:'Peluquería - Plan 2025-1'},
+          {...data.estudiantes[0], id:'titulo:100:26', programaPlanNombre:'Peluquería - Plan 2026-1'},
+          {...data.estudiantes[0], id:'titulo:102:27', programaPlanNombre:'Panadería - Plan 2025-1'}];
+      }
       if(window.deferLists)await new Promise(resolve=>window.pendingLists.push({input,resolve}));
       if(window.failTitleList&&input.tipoDocumento==='titulo')throw Error('Fallo de listado simulado');
       return{data};
     }
     if(name==='generateCertificadosTitulos'){
-      window.fixture.documentos=window.originalDocuments.map(row=>({...row,generadoEn:'2026-12-06T23:00:00Z'}));return{data:{total:1}};
+      const documents=window.fixture.documentos.length>1?window.fixture.documentos:window.originalDocuments;
+      window.fixture.documentos=documents.map(row=>({...row,codigoInstitucional:row.registroTituloAsignado??row.codigoInstitucional,generadoEn:'2026-12-06T23:00:00Z'}));return{data:{total:1}};
+    }
+    if(name==='saveTitleRegistration'){
+      if(input.number===31)throw Error('El correlativo 31 ya está asignado a un título del año 2026.');
+      if(input.number===null){
+        window.fixture.documentos=window.fixture.documentos.filter(row=>row.id!==input.documentoId);
+        return{data:{id:input.documentoId,removed:true,nextRegistrationNumber:44}};
+      }
+      let row=window.fixture.documentos.find(row=>row.id===input.documentoId);
+      if(!row){
+        row={id:99,tipoDocumento:'titulo',grupoModuloId:input.grupoModuloId,moduloEstudianteId:input.moduloEstudianteId};
+        window.fixture.documentos.push(row);
+      }
+      row.registroTituloAsignado=String(input.number).padStart(4,'0')+'-AT-01234567-2026';
+      return{data:structuredClone(row)};
     }
     if(name==='deleteTitulo'){
       window.fixture.documentos=window.fixture.documentos.filter(row=>row.tipoDocumento==='certificado');return{data:{filesRemoved:true}};
     }
     if(name==='descargarCertificadosTitulosSeleccionados'){
       await new Promise(resolve=>{window.completeBatch=resolve});
-      return{data:{formato:'word',file:{url:'http://localhost:3001/lote.docx'}}};
+      const url=input.formato==='pdf'?'http://localhost:3001/'+input.tipoDocumento+'-unido.pdf':'http://localhost:3001/lote.docx';
+      return{data:{formato:input.formato,file:{url}}};
     }
     return{data:{}};
   };`,
 };
 (async () => {
-  const bundle = await build({ stdin: { contents: `import React from'react';import{createRoot}from'react-dom/client';import View from'./src/app/(aplicacion)/intranet/reportes/certificados-titulos/page';window.fixture=new URLSearchParams(location.search).has('lote')||new URLSearchParams(location.search).has('filtro')?${JSON.stringify(batchFixture)}:${JSON.stringify(fixture)};window.originalDocuments=structuredClone(window.fixture.documentos);window.calls=[];window.opened=[];window.open=url=>window.opened.push(url);createRoot(document.getElementById('root')).render(<View/>);`, resolveDir: root, loader: 'tsx' },
+  const bundle = await build({ stdin: { contents: `import React from'react';import{createRoot}from'react-dom/client';import View from'./src/app/(aplicacion)/intranet/reportes/certificados-titulos/page';window.fixture=new URLSearchParams(location.search).has('lote')||new URLSearchParams(location.search).has('filtro')?${JSON.stringify(batchFixture)}:${JSON.stringify(fixture)};window.originalDocuments=structuredClone(window.fixture.documentos);window.calls=[];window.opened=[];window.open=url=>url==='about:blank'?{closed:false,location:{replace:next=>window.opened.push(next)},close(){this.closed=true;}}:window.opened.push(url);createRoot(document.getElementById('root')).render(<View/>);`, resolveDir: root, loader: 'tsx' },
     bundle: true, write: false, jsx: 'automatic', format: 'iife', define: { 'process.env.NODE_ENV': '"development"' }, plugins: [{ name: 'fixtures', setup(builder) {
       builder.onResolve({ filter: /.*/ }, args => mocks[args.path] ? { path: args.path, namespace: 'mock' } : undefined);
       builder.onLoad({ filter: /.*/, namespace: 'mock' }, args => ({ contents: mocks[args.path], loader: 'tsx', resolveDir: root }));
@@ -64,6 +98,37 @@ const mocks = {
     const registrationCell = (id) => page.locator(`[data-id="${id}"] [data-field="codigoInstitucional"]`);
     assert.equal(await registrationCell('207:1910').innerText(), '0027-AT-01234567-2026');
     const openMenu = async () => { await page.locator('.MuiDataGrid-row [data-field="actions"] button').click(); await page.getByRole('menu').waitFor(); };
+    const titleRegistration = registrationCell('207:1910');
+    const numberInput = page.getByRole('textbox', { name: 'Correlativo del título' });
+    await titleRegistration.click();
+    assert.equal(await numberInput.count(), 0);
+    await titleRegistration.dblclick();
+    assert.equal(await numberInput.inputValue(), '0027');
+    await numberInput.fill('31');
+    await page.getByRole('heading', { name: 'Certificados y Titulos' }).click();
+    await page.getByText('El correlativo 31 ya está asignado a un título del año 2026.').waitFor();
+    assert.equal(await titleRegistration.innerText(), '0027-AT-01234567-2026');
+    await titleRegistration.dblclick();
+    await numberInput.fill('41');
+    await numberInput.press('Escape');
+    assert.equal(await titleRegistration.innerText(), '0027-AT-01234567-2026');
+    await titleRegistration.dblclick();
+    await numberInput.fill('42');
+    await page.getByRole('button', { name: 'Cancelar edición' }).click();
+    assert.equal(await titleRegistration.innerText(), '0027-AT-01234567-2026');
+    await titleRegistration.dblclick();
+    await numberInput.fill('32');
+    await page.getByRole('heading', { name: 'Certificados y Titulos' }).click();
+    await titleRegistration.getByText('0032-AT-01234567-2026').waitFor();
+    const pending = titleRegistration.locator('[title^="Pendiente de regenerar"]');
+    await pending.waitFor();
+    assert.equal(await pending.evaluate((element) => getComputedStyle(element).color), 'rgb(211, 47, 47)');
+    await openMenu();
+    await page.getByRole('menuitem', { name: 'Generar', exact: true }).click();
+    await titleRegistration.getByText('0032-AT-01234567-2026').waitFor();
+    await pending.waitFor({ state: 'detached' });
+    // Existing generation assertions below expect the call after deletion.
+    await page.evaluate(() => { window.calls = []; });
     await openMenu();
     assert.deepEqual(await page.getByRole('menuitem').allTextContents(), ['Generar', 'Ver título', 'Ver resolución', 'Descargar título', 'Descargar resolución', 'Eliminar']);
     const output = path.join(root, 'tmp/title-documents-preview'); fs.mkdirSync(output, { recursive: true });
@@ -76,6 +141,25 @@ const mocks = {
     await page.getByRole('menuitem', { name: 'Eliminar', exact: true }).click();
     const dialog = page.getByRole('dialog');
     assert((await dialog.textContent()).includes('título y la resolución'));
+    await dialog.getByRole('button', { name: 'Eliminar', exact: true }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    await titleRegistration.dblclick();
+    assert.equal(await numberInput.inputValue(), '67');
+    await numberInput.fill('44');
+    await page.getByRole('heading', { name: 'Certificados y Titulos' }).click();
+    await titleRegistration.locator('[title^="Pendiente de generar"]').waitFor();
+    const draft = await page.evaluate(() => window.calls.filter(call => call.name === 'saveTitleRegistration').at(-1));
+    assert.equal(draft.input.documentoId, null);
+    await titleRegistration.getByRole('button', { name: 'Retirar correlativo guardado' }).click();
+    await titleRegistration.getByText('—', { exact: true }).waitFor();
+    await titleRegistration.dblclick();
+    assert.equal(await numberInput.inputValue(), '44');
+    await numberInput.press('Escape');
+    await page.reload();
+    await page.getByRole('combobox', { name: 'Documento' }).click();
+    await page.getByRole('option', { name: 'Titulo', exact: true }).click();
+    await openMenu();
+    await page.getByRole('menuitem', { name: 'Eliminar', exact: true }).click();
     await dialog.getByRole('button', { name: 'Eliminar', exact: true }).click();
     await dialog.waitFor({ state: 'hidden' });
     await openMenu();
@@ -126,6 +210,57 @@ const mocks = {
       await page.getByRole('option', { name, exact: true }).click();
     };
     const waitForRows = count => page.waitForFunction(expected => document.querySelectorAll('.MuiDataGrid-row[data-id]').length === expected, count);
+    await page.goto('http://127.0.0.1:3001/?lote=1');
+    await selectDocument('Titulo');
+    await waitForRows(2);
+    for (const id of ['207:1911', '207:1910']) {
+      await page.locator(`[data-id="${id}"]`).getByRole('checkbox').check();
+    }
+    const titleDownloads = [
+      ['Ver PDF unido Títulos', 'titulo', 'pdf'],
+      ['Ver PDF unido resoluciones', 'resolucion-expedito', 'pdf'],
+      ['Descargar Word unido Títulos', 'titulo', 'word'],
+      ['Descargar Word unido Resoluciones', 'resolucion-expedito', 'word'],
+    ];
+    for (const [label, tipoDocumento, formato] of titleDownloads) {
+      await page.evaluate(() => { window.completeBatch = null; });
+      await page.getByRole('button', { name: 'Descargar', exact: true }).click();
+      assert.deepEqual(await page.getByRole('menuitem').allTextContents(), titleDownloads.map(([name]) => name));
+      await page.getByRole('menuitem', { name: label, exact: true }).click();
+      await page.waitForFunction(() => typeof window.completeBatch === 'function');
+      const request = await page.evaluate(() => window.calls.filter(call => call.name === 'descargarCertificadosTitulosSeleccionados').at(-1));
+      assert.deepEqual(request.input, { tipoDocumento, formato, items: [
+        { grupoModuloId: 207, moduloEstudianteId: 1911 }, { grupoModuloId: 207, moduloEstudianteId: 1910 },
+      ] });
+      const downloaded = formato === 'word' ? page.waitForEvent('download') : null;
+      await page.evaluate(() => window.completeBatch());
+      if (downloaded) assert.equal((await downloaded).suggestedFilename(), 'lote.docx');
+      else await page.waitForFunction(type => window.opened.at(-1) === `http://localhost:3001/${type}-unido.pdf`, tipoDocumento);
+      await page.getByRole('button', { name: 'Descargar', exact: true }).waitFor();
+    }
+
+    await page.goto('http://127.0.0.1:3001/?semestres=1');
+    await waitForRows(1);
+    await selectDocument('Titulo');
+    await waitForRows(3);
+    const semesters = page.getByRole('combobox', { name: /^Semestres/ });
+    assert.equal((await semesters.innerText()).trim(), 'Todos');
+    await semesters.click();
+    await page.getByRole('option', { name: '2026-2', exact: true }).click();
+    await page.getByRole('button', { name: 'Aceptar', exact: true }).click();
+    await waitForRows(2);
+    assert.equal(await page.locator('[data-id="207:1910"]').count(), 0);
+    await selectDocument('Certificado');
+    await waitForRows(1);
+    await registrationCell('207:1910').waitFor();
+    await selectDocument('Titulo');
+    await waitForRows(2);
+    await semesters.click();
+    await page.getByRole('option', { name: '2026-2', exact: true }).click();
+    await page.getByRole('button', { name: 'Aceptar', exact: true }).click();
+    await waitForRows(3);
+    assert.equal((await semesters.innerText()).trim(), 'Todos');
+
     await page.goto('http://127.0.0.1:3001/?filtro=1');
     await waitForRows(2);
     await selectDocument('Titulo');
@@ -177,6 +312,34 @@ const mocks = {
         { grupoModuloId: 207, moduloEstudianteId: 1911 },
       ] });
     }
+    await page.goto('http://127.0.0.1:3001/?plan=1');
+    await selectDocument('Titulo');
+    await waitForRows(4);
+    await page.getByRole('columnheader', { name: 'Programa y plan de estudios' }).waitFor();
+    assert.equal(await page.getByRole('columnheader', { name: 'Grupo-modulo' }).count(), 0);
+    assert.equal(await page.getByRole('combobox', { name: /Grupo-modulo/ }).count(), 0);
+    const programs = page.getByRole('combobox', { name: /^Programa/ });
+    await programs.click();
+    const firstPlan = page.getByRole('option', { name: 'Peluquería - Plan 2025-1', exact: true });
+    await firstPlan.waitFor();
+    assert.equal(await firstPlan.count(), 1);
+    await firstPlan.click();
+    await page.getByRole('button', { name: 'Aceptar', exact: true }).click();
+    await waitForRows(2);
+    await programs.click();
+    await page.getByRole('option', { name: 'Peluquería - Plan 2026-1', exact: true }).click();
+    await page.getByRole('button', { name: 'Aceptar', exact: true }).click();
+    await waitForRows(3);
+    assert.equal(await page.locator('[data-id="titulo:102:27"]').count(), 0);
+    const planRow = page.locator('[data-id="titulo:100:25"]');
+    await planRow.getByText('Peluquería - Plan 2025-1').waitFor();
+    assert.equal(await registrationCell('titulo:100:25').innerText(), '0027-AT-01234567-2026');
+    await studentCheckbox('titulo:100:25').check();
+    await page.getByRole('button', { name: 'Descargar', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Descargar Word unido Títulos', exact: true }).click();
+    const download = await page.evaluate(() => window.calls.find(call => call.name === 'descargarCertificadosTitulosSeleccionados'));
+    assert.deepEqual(download.input.items, [{ grupoModuloId: 207, moduloEstudianteId: 1910 }]);
+    await page.evaluate(() => window.completeBatch());
     assert.deepEqual(errors, []);
     console.log('Navegador: registro institucional, cambio de tipo de documento, filtros por nombre y DNI, selección acumulada y descarga de Word unido.');
   } finally { await browser.close(); }

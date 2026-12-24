@@ -20,8 +20,8 @@ import { curricularUnitIdsInOrder as buildUnidadIds } from "../academico/curricu
 import { applyPeriodSelection } from "../planes/periodSelection.js";
 import { getDatosGeneralesGlobales } from "../datos-generales/service.js";
 import { requirePermission } from "../core/permissions.js";
-import { getConfiguredSemestreConsultaIds, getConfiguredTitleIssueDate } from "../settings/handlers.js";
-import { combineCertificateWordDocuments, fillCertificateWord, WORD_CONTENT_TYPE, type CertificateUnitTableRow } from "./certificateWord.js";
+import { getConfiguredExpeditoReportNumber, getConfiguredSemestreConsultaIds, getConfiguredTitleIssueDate } from "../settings/handlers.js";
+import { combineCertificateWordDocuments, combineTitleWordDocuments, fillCertificateWord, WORD_CONTENT_TYPE, type CertificateUnitTableRow } from "./certificateWord.js";
 import {
   CERTIFICATE_DOCUMENT_CHANGED, CERTIFICATE_SEQUENCE_ATTEMPTS, deleteCertificateRecords,
   certificateNumberToIssue, insertCertificateWithSequence, isCertificateSequenceConflict, readCertificateSequence,
@@ -30,9 +30,11 @@ import { getIdFromKeyOutput } from "../core/userMappers.js";
 import { buildCurriculumDescendantCodes } from "../planes/curriculumCodes.js";
 import { readCurriculumGraph } from "../planes/curriculumGraph.js";
 import { fillWordTemplate } from "./wordTemplate.js";
-import { buildTitleTokens } from "./titleTokens.js";
-import { deleteTitleDocumentRecords, readTitleDocuments, saveTitleDocuments, TITLE_DOCUMENT_CHANGED, TITLE_DOCUMENT_TYPES, type TitleDocument } from "./titleDocuments.js";
-import { isTitleSequenceConflict, readTitleSequence, titleNumberSettings, titleSequenceAdvance, TITLE_SEQUENCE_ATTEMPTS } from "./titleSequence.js";
+import { buildTitleTokens, programmeResolutionNumber } from "./titleTokens.js";
+import { deleteTitleDocumentRecords, editTitleRegistration, readTitleDocuments, readTitlePlanDocuments, removeTitleRegistrationDraft, saveTitleDocuments,
+  titlePlanKey, titleRegistrationYear, TITLE_DOCUMENT_CHANGED, TITLE_DOCUMENT_TYPES, type TitleDocument } from "./titleDocuments.js";
+import { isTitleSequenceConflict, isValidTitleNumber, occupiedTitleNumbers, readTitleSequence, titleNumberSettings, titleRegistrationParts,
+  titleSequenceAdvance, titleYear, TITLE_SEQUENCE_ATTEMPTS } from "./titleSequence.js";
 
 type ReportDocumentType = "acta" | "nomina";
 
@@ -40,6 +42,7 @@ const SHOW_STUDENT_AVATAR_IN_CERTIFICATES_KEY =
   "visualizaciones.visualizarAvatarEstudianteCertificados";
 const SHOW_STUDENT_AVATAR_IN_TITLES_KEY =
   "visualizaciones.visualizarAvatarEstudianteTitulos";
+const TITLE_HISTORY_FIRST_SEMESTER = "2025-1";
 
 type ReportInput = {
   tipoDocumento?: unknown;
@@ -127,6 +130,8 @@ type ReporteGrupoModuloOption = {
     plan?: {
       id?: number;
       planEstudio?: string | null;
+      periodoVigencia?: { titulo?: string | null } | null;
+      version?: { titulo?: string | null } | null;
       resolucionTipo?: string | null;
       nro?: string | null;
       anio?: number | null;
@@ -255,11 +260,16 @@ type RegistroAcademicoDocumento = {
 };
 
 type CertificadoTituloTipo = "certificado" | "titulo" | "diploma";
+type CertificadoTituloDownloadTipo = CertificadoTituloTipo | "resolucion-expedito";
 
 type CertificadoTituloDocumento = {
   id: number;
   tipoDocumento: string;
   codigoInstitucional?: string | null;
+  registroTituloAsignado?: string | null;
+  claveTituloPlan?: string | null;
+  grupoModulo?: { modulo?: { planId?: number | null } | null } | null;
+  moduloEstudiante?: { matricula?: { userId?: number | null } | null } | null;
   semestreCodigo?: string | null;
   grupoModuloId: number;
   moduloEstudianteId: number;
@@ -302,6 +312,10 @@ type CertificadoTituloRow = {
   dni: string;
   grupoModuloNombre: string;
   moduloNombre: string;
+  programaPlanNombre?: string;
+  semestreIds?: number[];
+  grupoModuloIds?: number[];
+  documentoKey?: string;
   promedioFinal: number | null;
   codigoInstitucional: string | null;
 };
@@ -682,7 +696,7 @@ const UPDATE_REGISTRO_ACADEMICO_DOCUMENTO_MUTATION = `
 `;
 
 const certificateOptionsQuery = () => `
-  query CertificadosTitulosOptions($sinEfsrt: Boolean!) {
+  query CertificadosTitulosOptions($sinEfsrt: Boolean!, $titulo: Boolean!) {
     semestres(limit: 200) {
       id
       titulo
@@ -713,6 +727,10 @@ const certificateOptionsQuery = () => `
       id
       tipoDocumento
       codigoInstitucional
+      registroTituloAsignado
+      claveTituloPlan @include(if:$titulo)
+      grupoModulo @include(if:$titulo) { modulo { planId } }
+      moduloEstudiante @include(if:$titulo) { matricula { userId } }
       semestreCodigo
       grupoModuloId
       moduloEstudianteId
@@ -757,6 +775,9 @@ const REPORT_GROUP_FRAGMENT = `
           tituloComercial
           plan {
             id
+            planEstudio
+            periodoVigencia { titulo }
+            version { titulo }
             carrera {
               id
               nombre
@@ -2953,10 +2974,25 @@ async function buildCertificadoTituloRows(titulo = false) {
         grupoModuloId?: number | null;
         grupoModulo: ReporteGrupoModuloOption | null;
       }>;
-    }, { sinEfsrt: boolean }>(certificateOptionsQuery(), { variables: { sinEfsrt } }),
+    }, { sinEfsrt: boolean; titulo: boolean }>(certificateOptionsQuery(), { variables: { sinEfsrt, titulo } }),
     getConfiguredSemestreConsultaIds(),
   ]);
+  const semestres = response.data.semestres ?? [];
   const allowedSemestreIds = semestreConsultaIds.length > 0 ? new Set(semestreConsultaIds) : null;
+  if (titulo && allowedSemestreIds) {
+    const periods = semestres
+      .map(semestre => ({ id: semestre.id, title: cleanText(semestre.titulo) }))
+      .filter(period => /^\d{4}-[12]$/.test(period.title));
+    const firstConfiguredPeriod = periods
+      .filter(period => allowedSemestreIds.has(period.id))
+      .map(period => period.title)
+      .sort()[0];
+    for (const period of periods) {
+      if (firstConfiguredPeriod && period.title >= TITLE_HISTORY_FIRST_SEMESTER && period.title < firstConfiguredPeriod) {
+        allowedSemestreIds.add(period.id);
+      }
+    }
+  }
 
   const candidates = [...(response.data.efsrtPppEstudiantes ?? [])];
   const existingPairs = new Set(candidates.map(item => `${item.grupoModuloId}:${item.moduloEstudianteId}`));
@@ -2976,8 +3012,9 @@ async function buildCertificadoTituloRows(titulo = false) {
     : await filterApprovedDocumentStudents(eligibleCandidates);
   return formatDocumentOptions(
     approvedCandidates,
-    (response.data.semestres ?? []).filter(semestre => !allowedSemestreIds || allowedSemestreIds.has(semestre.id)),
+    semestres.filter(semestre => !allowedSemestreIds || allowedSemestreIds.has(semestre.id)),
     response.data.certificadoTituloDocumentos ?? [],
+    titulo,
   );
 }
 
@@ -3012,7 +3049,48 @@ async function filterApprovedDocumentStudents(candidates: ReportStudentCandidate
   return complete.filter(item => approved.has(`${item.grupoModuloId}:${item.moduloEstudiante.matriculaId}`));
 }
 
-function formatDocumentOptions(candidates: EligibleDocumentStudent[], semestres: ReporteSemestre[], documentos: CertificadoTituloDocumento[]) {
+function groupTitleRows(rows: CertificadoTituloRow[], candidates: EligibleDocumentStudent[], documentos: CertificadoTituloDocumento[]) {
+  const documentsByPlan = new Map<string, CertificadoTituloDocumento>();
+  for (const document of documentos) {
+    if (document.tipoDocumento !== "titulo") continue;
+    const userId = document.moduloEstudiante?.matricula?.userId;
+    const planId = document.grupoModulo?.modulo?.planId;
+    const key = document.claveTituloPlan ?? (userId && planId ? titlePlanKey(userId, planId) : null);
+    if (!key) continue;
+    const current = documentsByPlan.get(key);
+    if (!current || (!current.claveTituloPlan && (document.claveTituloPlan || document.id < current.id))) {
+      documentsByPlan.set(key, document);
+    }
+  }
+  const compare = new Intl.Collator("es", { numeric: true });
+  const plans = new Map<string, { row: CertificadoTituloRow; semesters: Set<number>; groups: Set<number> }>();
+  for (const [index, row] of rows.entries()) {
+    const { grupoModulo, moduloEstudiante } = candidates[index];
+    const plan = grupoModulo.modulo?.plan;
+    const userId = moduloEstudiante.matricula?.user?.id;
+    if (!plan?.id || !userId || row.semestreId === null) continue;
+    const key = titlePlanKey(userId, plan.id);
+    const period = cleanText(plan.periodoVigencia?.titulo || plan.version?.titulo);
+    const planName = cleanText(plan.planEstudio) || `Plan ${period || plan.id}`;
+    const programmeName = getCarreraName(grupoModulo) || "Programa de estudios";
+    const group = plans.get(key) ?? { row, semesters: new Set<number>(), groups: new Set<number>() };
+    group.semesters.add(row.semestreId);
+    group.groups.add(row.grupoModuloId);
+    const latest = compare.compare(row.semestreTitulo ?? "", group.row.semestreTitulo ?? "");
+    if (!plans.has(key) || latest > 0 || (latest === 0 && row.grupoModuloId < group.row.grupoModuloId)) {
+      group.row = { ...row, programaPlanNombre: `${programmeName} - ${planName}` };
+    }
+    plans.set(key, group);
+  }
+  return [...plans].map(([key, { row, semesters, groups }]) => {
+    const document = documentsByPlan.get(key);
+    return { ...row, id: `titulo:${key}`, semestreIds: [...semesters], grupoModuloIds: [...groups],
+      documentoKey: document ? certificadoItemKey(document) : row.id };
+  }).sort((a, b) => compare.compare(a.programaPlanNombre ?? "", b.programaPlanNombre ?? "")
+    || compare.compare(a.estudianteNombre, b.estudianteNombre));
+}
+
+function formatDocumentOptions(candidates: EligibleDocumentStudent[], semestres: ReporteSemestre[], documentos: CertificadoTituloDocumento[], titulo = false) {
   const rows: CertificadoTituloRow[] = [];
   const grupoModuloById = new Map<number, {
     id: number;
@@ -3056,7 +3134,7 @@ function formatDocumentOptions(candidates: EligibleDocumentStudent[], semestres:
     });
   }
 
-  rows.sort((a, b) =>
+  const estudiantes = titulo ? groupTitleRows(rows, candidates, documentos) : rows.sort((a, b) =>
     cleanText(a.semestreTitulo).localeCompare(cleanText(b.semestreTitulo), "es", { numeric: true })
     || cleanText(a.grupoModuloNombre).localeCompare(cleanText(b.grupoModuloNombre), "es", { numeric: true })
     || cleanText(a.estudianteNombre).localeCompare(cleanText(b.estudianteNombre), "es", { numeric: true }),
@@ -3068,7 +3146,7 @@ function formatDocumentOptions(candidates: EligibleDocumentStudent[], semestres:
       cleanText(a.semestreTitulo).localeCompare(cleanText(b.semestreTitulo), "es", { numeric: true })
       || cleanText(a.nombre).localeCompare(cleanText(b.nombre), "es", { numeric: true }),
     ),
-    estudiantes: rows,
+    estudiantes,
     documentos,
   };
 }
@@ -3158,10 +3236,10 @@ async function listDiplomaOptions() {
   return formatDocumentOptions(candidates, periods, documentos);
 }
 
-async function listCertificadoTituloDocumentos(tipoDocumento: CertificadoTituloTipo) {
+async function listCertificadoTituloDocumentos(tipoDocumento: CertificadoTituloDownloadTipo) {
   const { data } = await dataConnect.executeGraphqlRead<
     { certificadoTituloDocumentos: CertificadoTituloDocumento[] },
-    { tipoDocumento: CertificadoTituloTipo }
+    { tipoDocumento: CertificadoTituloDownloadTipo }
   >(LIST_CERTIFICADO_TITULO_DOCUMENTOS_QUERY, { variables: { tipoDocumento } });
   return data.certificadoTituloDocumentos ?? [];
 }
@@ -3351,8 +3429,10 @@ async function generateCertificadoPlanEstudios(templateBuffer: Buffer, input: {
 
 async function generateTituloPrograma(templates: Buffer[], input: {
   grupoModuloId: number; moduloEstudianteId: number; pdfProvider?: ReportPdfProvider;
-  generatedAt: Date; tituloAnio?: string | null; titleIssueDate: string | null;
-}) {
+  generatedAt: Date; tituloAnio?: string | null; titleIssueDate: string | null; reportNumber: number;
+  reissueExisting?: boolean;
+  keepPreviousFiles?: boolean;
+}, processedPlans: Set<string>) {
   const data = await buildReporteData(input.grupoModuloId);
   if (data.opcionOcupacional) throw new https.HttpsError("failed-precondition", "Las plantillas de títulos corresponden a Programas de Estudios.");
   const student = data.estudiantes.find(row => row.id === input.moduloEstudianteId);
@@ -3362,11 +3442,15 @@ async function generateTituloPrograma(templates: Buffer[], input: {
   if (!planId || !userId || student.matricula?.archivado) {
     throw new https.HttpsError("failed-precondition", "El estudiante debe tener una matrícula vigente y un programa de estudios registrado.");
   }
+  const claveTituloPlan = titlePlanKey(userId, planId);
+  if (processedPlans.has(claveTituloPlan)) return null;
   const approved = await approvedTitleCandidates([{
     grupoModuloId: input.grupoModuloId, moduloId: data.grupoModulo.moduloId,
     matriculaId: student.matriculaId, planId, userId,
   }]);
-  if (!approved.has(`${input.grupoModuloId}:${student.matriculaId}`)) {
+  if (!approved.has(`${input.grupoModuloId}:${student.matriculaId}`) &&
+    !(input.reissueExisting && (await readTitlePlanDocuments(userId, planId))?.some(row =>
+      row.tipoDocumento === "titulo" && row.generadoEn && row.pdfPath && row.excelPath))) {
     throw new https.HttpsError("failed-precondition", "El estudiante debe aprobar todas las unidades y EFSRT/PPP de todos los módulos del programa de estudios.");
   }
   const moduleCatalog = planId ? await dataConnect.executeGraphql<{
@@ -3379,30 +3463,60 @@ async function generateTituloPrograma(templates: Buffer[], input: {
   const modulos = moduleCatalog?.data.planModulos.length
     ? moduleCatalog.data.planModulos.map(row => row.modulo)
     : moduleCatalog?.data.modulos ?? [data.grupoModulo.modulo ?? {}];
-  const previous = await readTitleDocuments(input.grupoModuloId, input.moduloEstudianteId);
   const { generatedAt, tituloAnio } = input;
   const user = student.matricula?.user;
-  const dni = cleanText(user?.dni);
-  if (!dni) throw new https.HttpsError("failed-precondition", "El estudiante debe tener un DNI registrado para generar el título.");
-  const previousNumber = previous.find(row => row.tipoDocumento === "titulo")?.numeroTitulo ?? null;
   const tokenInput = {
     nombres: user?.nombre, apellidoPaterno: user?.apellidoPaterno, apellidoMaterno: user?.apellidoMaterno,
-    nombreCompleto: user?.username, sexo: studentSex(student), programa: getCarreraName(data.grupoModulo),
-    directora: getPersonalName(data.semestre?.director), modulos, generatedAt, tituloAnio, dni,
+    nombreCompleto: user?.username, programa: getCarreraName(data.grupoModulo),
+    directora: getPersonalName(data.semestre?.director), modulos, generatedAt, tituloAnio,
     titleIssueDate: input.titleIssueDate,
   };
+  const resolutionNumber = programmeResolutionNumber(tokenInput.programa);
+  if (resolutionNumber === undefined) throw new https.HttpsError("failed-precondition", "Falta el número de resolución del programa de estudios.");
   const fileName = certificadoFileName(data, student);
   const semestre = semestreCodigo(semestreTitulo(data));
   for (let attempt = 0; attempt < TITLE_SEQUENCE_ATTEMPTS; attempt++) {
-    const counter = await readTitleSequence();
-    const settings = titleNumberSettings(counter);
-    const advance = titleSequenceAdvance(counter, previousNumber);
-    const numeroTitulo = settings.enabled ? previousNumber ?? settings.nextNumber : null;
-    const tokens = buildTitleTokens({ ...tokenInput, numeroTitulo });
+    const previous = await readTitlePlanDocuments(userId, planId)
+      ?? await readTitleDocuments(input.grupoModuloId, input.moduloEstudianteId);
+    const previousTitle = previous.find(row => row.tipoDocumento === "titulo");
+    if (previousTitle?.claveTituloPlan && previousTitle.claveTituloPlan !== claveTituloPlan) {
+      throw new https.HttpsError("failed-precondition", "El grupo-módulo está vinculado a un título de otro plan.");
+    }
+    const anchor = previousTitle ?? previous[0] ?? input;
+    const assigned = titleRegistrationParts(previousTitle?.registroTituloAsignado);
+    const registration = assigned ?? titleRegistrationParts(previousTitle?.codigoInstitucional);
+    const dni = registration?.dni ?? cleanText(user?.dni);
+    if (!dni) throw new https.HttpsError("failed-precondition", "El estudiante debe tener un DNI registrado para generar el título.");
+    const previousNumber = isValidTitleNumber(previousTitle?.numeroTitulo) ? previousTitle.numeroTitulo : null;
+    const registrationYear = titleRegistrationYear(previousTitle) || titleYear(generatedAt);
+    const previousResolution = previous.find(row => row.tipoDocumento === "resolucion-expedito");
+    const previousExpedito = isValidTitleNumber(previousResolution?.numeroExpedito) ? previousResolution.numeroExpedito : null;
+    const anioExpedito = previousResolution?.anioExpedito ?? getDateOnlyParts(input.titleIssueDate)?.year ?? titleYear(generatedAt);
+    const [counter, expeditoCounter] = await Promise.all([readTitleSequence(), readTitleSequence("expedito")]);
+    const expeditoEnabled = titleNumberSettings(expeditoCounter, anioExpedito, undefined, "expedito").enabled;
+    const [occupied, occupiedExpedito] = await Promise.all([
+      counter?.boolValue && previousNumber === null ? occupiedTitleNumbers(registrationYear) : new Set<number>(),
+      expeditoEnabled && previousExpedito === null ? occupiedTitleNumbers(anioExpedito, "expedito") : new Set<number>(),
+    ]);
+    const settings = titleNumberSettings(counter, registrationYear, occupied);
+    const advance = titleSequenceAdvance(counter, previousNumber, registrationYear, occupied);
+    const numeroTitulo = assigned?.number ?? (settings.enabled ? previousNumber ?? settings.nextNumber : null);
+    const expedienteNumber = expeditoEnabled
+      ? previousExpedito ?? titleNumberSettings(expeditoCounter, anioExpedito, occupiedExpedito, "expedito").nextNumber : null;
+    const advanceExpedito = titleSequenceAdvance(expeditoCounter, previousExpedito, anioExpedito, occupiedExpedito, "expedito");
+    const tokens = buildTitleTokens({ ...tokenInput, dni, registrationYear, numeroTitulo, resolutionNumber,
+      expedienteNumber, reportNumber: input.reportNumber });
     try {
-      return await publishTitleDocuments(templates, tokens, input, previous, {
-        numeroTitulo: previousNumber ?? numeroTitulo, fileName, semestre, advance,
+      const documents = await publishTitleDocuments(templates, tokens, {
+        ...input, grupoModuloId: anchor.grupoModuloId, moduloEstudianteId: anchor.moduloEstudianteId,
+      }, previous, {
+        numeroTitulo: previousNumber ?? numeroTitulo, registrationYear, claveTituloPlan,
+        registroTituloAsignado: previousTitle?.registroTituloAsignado ?? null, fileName,
+        semestre: previousTitle?.semestreCodigo ?? semestre, advance, advanceExpedito, anioExpedito,
+        numeroExpedito: previousExpedito ?? expedienteNumber,
       });
+      processedPlans.add(claveTituloPlan);
+      return documents;
     } catch (error) {
       if (!isTitleSequenceConflict(error)) throw error;
     }
@@ -3411,9 +3525,11 @@ async function generateTituloPrograma(templates: Buffer[], input: {
 }
 
 async function publishTitleDocuments(templates: Buffer[], tokens: ReturnType<typeof buildTitleTokens>, input: {
-  grupoModuloId: number; moduloEstudianteId: number; pdfProvider?: ReportPdfProvider; generatedAt: Date;
+  grupoModuloId: number; moduloEstudianteId: number; pdfProvider?: ReportPdfProvider; generatedAt: Date; keepPreviousFiles?: boolean;
 }, previous: TitleDocument[], details: {
-  numeroTitulo: number | null; fileName: string; semestre: string; advance: ReturnType<typeof titleSequenceAdvance>;
+  numeroTitulo: number | null; registrationYear: number; registroTituloAsignado: string | null; claveTituloPlan: string;
+  numeroExpedito: number | null; anioExpedito: number;
+  fileName: string; semestre: string; advance: ReturnType<typeof titleSequenceAdvance>; advanceExpedito: ReturnType<typeof titleSequenceAdvance>;
 }) {
   const storageBase = `${certificadoTituloStorageBase("titulo", input.grupoModuloId, input.moduloEstudianteId)}-${randomUUID()}`;
   const prepared: Omit<TitleDocument, "id">[] = [];
@@ -3430,12 +3546,15 @@ async function publishTitleDocuments(templates: Buffer[], tokens: ReturnType<typ
       prepared.push({ tipoDocumento, grupoModuloId: input.grupoModuloId, moduloEstudianteId: input.moduloEstudianteId,
         ...(tipoDocumento === "titulo" ? {
           numeroTitulo: details.numeroTitulo,
+          anioRegistroTitulo: details.registrationYear,
+          registroTituloAsignado: details.registroTituloAsignado,
+          claveTituloPlan: details.claveTituloPlan,
           codigoInstitucional: tokens.titulo["[codigo registro institucional]"] ?? null,
-        } : {}),
+        } : { numeroExpedito: details.numeroExpedito, anioExpedito: details.anioExpedito }),
         semestreCodigo: details.semestre, generadoEn: input.generatedAt.toISOString(),
         pdfPath: pdf.path, pdfUrl: pdf.url, excelPath: editable.path, excelUrl: editable.url });
     }
-    await saveTitleDocuments(prepared, previous, details.advance);
+    await saveTitleDocuments(prepared, previous, details.advance, details.advanceExpedito);
   } catch (error) {
     const saved = await readTitleDocuments(input.grupoModuloId, input.moduloEstudianteId).catch(() => undefined);
     if (saved?.length === 2 && prepared.length === 2 && prepared.every(row => saved.some(current => current.pdfPath === row.pdfPath && current.excelPath === row.excelPath))) return saved;
@@ -3444,7 +3563,7 @@ async function publishTitleDocuments(templates: Buffer[], tokens: ReturnType<typ
     if (String(error).includes(TITLE_DOCUMENT_CHANGED) || isCertificateSequenceConflict(error)) throw new https.HttpsError("aborted", TITLE_DOCUMENT_CHANGED);
     throw error;
   }
-  await deleteCertificateFiles(previous.flatMap(row => [row.pdfPath, row.excelPath]));
+  if (!input.keepPreviousFiles) await deleteCertificateFiles(previous.flatMap(row => [row.pdfPath, row.excelPath]));
   return readTitleDocuments(input.grupoModuloId, input.moduloEstudianteId);
 }
 
@@ -4287,7 +4406,11 @@ export const listCertificadosTitulosOptions = runWith({ timeoutSeconds: 180, mem
 
   try {
     if (diploma) return await listDiplomaOptions();
-    return await buildCertificadoTituloRows(certificadoTituloTipo(data?.tipoDocumento) === "titulo");
+    if (certificadoTituloTipo(data?.tipoDocumento) !== "titulo") return await buildCertificadoTituloRows();
+    const [options, nextRegistrationNumber] = await Promise.all([
+      buildCertificadoTituloRows(true), titleRegistrationSuggestion().catch(() => null),
+    ]);
+    return { ...options, nextRegistrationNumber };
   } catch (error) {
     if (error instanceof https.HttpsError) throw error;
     console.error("Error in listCertificadosTitulosOptions:", error);
@@ -4295,6 +4418,38 @@ export const listCertificadosTitulosOptions = runWith({ timeoutSeconds: 180, mem
     throw new https.HttpsError("internal", "No se pudieron cargar los certificados y titulos.");
   }
 });
+
+async function titleRegistrationSuggestion() {
+  const year = titleYear();
+  const [counter, occupied] = await Promise.all([readTitleSequence(), occupiedTitleNumbers(year)]);
+  const { nextNumber } = titleNumberSettings(counter, year, occupied);
+  return isValidTitleNumber(nextNumber) ? nextNumber : null;
+}
+
+export async function prepareTitleBatch(options: { pdfProvider?: ReportPdfProvider; reissueExisting?: boolean; keepPreviousFiles?: boolean } = {}) {
+  const generatedAt = new Date();
+  const titleIssueDate = await getConfiguredTitleIssueDate();
+  const year = getDateOnlyParts(titleIssueDate)?.year ?? titleYear(generatedAt);
+  const [templates, { data: { anios } }, reportNumber] = await Promise.all([
+    Promise.all(["titulo-programa-estudio", "resolucion-expedito"].map(name => downloadStorageBuffer(`documentos/${name}.docx`))),
+    dataConnect.executeGraphqlRead<{ anios: { titulo: string | null }[] }, { nombre: string }>(`
+      query TituloAnioResolucion($nombre: String!) {
+        anios(where: {nombre: {eq: $nombre}}, limit: 1) { titulo }
+      }`, { variables: { nombre: String(year) } }),
+    getConfiguredExpeditoReportNumber(),
+  ]);
+  return async (items: ReturnType<typeof parseCertificadoTituloItems>) => {
+    const documentos: TitleDocument[] = [];
+    const processedPlans = new Set<string>();
+    for (const item of items) {
+      const generated = await generateTituloPrograma(templates, {
+        ...item, ...options, generatedAt, tituloAnio: anios[0]?.titulo, titleIssueDate, reportNumber,
+      }, processedPlans);
+      if (generated) documentos.push(...generated);
+    }
+    return { total: processedPlans.size, documentos };
+  };
+}
 
 export const generateCertificadosTitulos = runWith({ timeoutSeconds: 180, memory: "1GB" }).https.onCall(async (data: CertificadoTituloInput, context) => {
   const tipoDocumento = certificadoTituloTipo(data?.tipoDocumento);
@@ -4311,23 +4466,8 @@ export const generateCertificadosTitulos = runWith({ timeoutSeconds: 180, memory
       return { tipoDocumento, total: documentos.length, documentos };
     }
     if (tipoDocumento === "titulo") {
-      const generatedAt = new Date();
-      const { year } = getDateOnlyParts(dayInAppTimeZone(generatedAt))!;
-      const [templates, { data: { anios } }, titleIssueDate] = await Promise.all([
-        Promise.all(["titulo-programa-estudio", "resolucion-expedito"].map(name => downloadStorageBuffer(`documentos/${name}.docx`))),
-        dataConnect.executeGraphqlRead<{ anios: { titulo: string | null }[] }, { nombre: string }>(`
-          query TituloAnioResolucion($nombre: String!) {
-            anios(where: {nombre: {eq: $nombre}}, limit: 1) { titulo }
-          }
-        `, { variables: { nombre: String(year) } }),
-        getConfiguredTitleIssueDate(),
-      ]);
-      const tituloAnio = anios[0]?.titulo;
-      const documentos: TitleDocument[] = [];
-      for (const item of items) {
-        documentos.push(...await generateTituloPrograma(templates, { ...item, pdfProvider, generatedAt, tituloAnio, titleIssueDate }));
-      }
-      return { tipoDocumento, total: items.length, documentos };
+      const generate = await prepareTitleBatch({ pdfProvider });
+      return { tipoDocumento, ...await generate(items) };
     }
     const templateBuffer = await readFile(CERTIFICATE_WORD_TEMPLATE);
     const documentos: CertificadoTituloDocumento[] = [];
@@ -4404,6 +4544,52 @@ export const deleteDiploma = runWith({ timeoutSeconds: 180 }).https.onCall(async
   }
 });
 
+export const saveTitleRegistration = runWith({ timeoutSeconds: 180 }).https.onCall(async (data, context) => {
+  await requirePermission(context, "certificados-titulos", "edit");
+  const { grupoModuloId, moduloEstudianteId, documentoId = null, previousCode, number } = data ?? {};
+  if (![grupoModuloId, moduloEstudianteId].every(id => Number.isInteger(id) && id > 0)
+    || (documentoId !== null && (!Number.isInteger(documentoId) || documentoId < 1))
+    || (previousCode !== null && typeof previousCode !== "string") || (number !== null && !isValidTitleNumber(number))) {
+    throw new https.HttpsError("invalid-argument", "Ingresa un correlativo entero positivo para el título.");
+  }
+  try {
+    if (number === null) {
+      if (documentoId === null) throw new https.HttpsError("invalid-argument", "Selecciona un correlativo guardado.");
+      const removed = await removeTitleRegistrationDraft({ grupoModuloId, moduloEstudianteId, documentoId, previousCode });
+      return { ...removed, nextRegistrationNumber: await titleRegistrationSuggestion().catch(() => null) };
+    }
+    let draft: { userId: number; planId: number; dni: string } | undefined;
+    if (documentoId === null) {
+      const report = await buildReporteData(grupoModuloId);
+      const student = report.estudiantes.find(row => row.id === moduloEstudianteId);
+      const user = student?.matricula?.user;
+      const planId = report.grupoModulo.modulo?.plan?.id;
+      const dni = cleanText(user?.dni);
+      if (!student || !user?.id || !planId || !dni || student.matricula?.archivado || report.opcionOcupacional) {
+        throw new https.HttpsError("failed-precondition", "El estudiante debe tener DNI y una matrícula vigente en el programa.");
+      }
+      const approved = await approvedTitleCandidates([{
+        grupoModuloId, moduloId: report.grupoModulo.moduloId, matriculaId: student.matriculaId, planId, userId: user.id,
+      }]);
+      if (!approved.has(`${grupoModuloId}:${student.matriculaId}`)) {
+        throw new https.HttpsError("failed-precondition", "El estudiante debe aprobar todas las unidades y EFSRT del programa.");
+      }
+      draft = { userId: user.id, planId, dni };
+    }
+    const document = await editTitleRegistration({ grupoModuloId, moduloEstudianteId, documentoId, previousCode, number, draft });
+    return { ...document, nextRegistrationNumber: await titleRegistrationSuggestion().catch(() => null) };
+  } catch (error) {
+    if (error instanceof https.HttpsError) {
+      if (error.code === "already-exists" || error.code === "aborted") {
+        throw new https.HttpsError(error.code, error.message, { nextRegistrationNumber: await titleRegistrationSuggestion().catch(() => null) });
+      }
+      throw error;
+    }
+    console.error("Error in saveTitleRegistration:", error);
+    throw new https.HttpsError("internal", "No se pudo guardar el correlativo del título.");
+  }
+});
+
 export const deleteTitulo = runWith({ timeoutSeconds: 180 }).https.onCall(async (data, context) => {
   await requirePermission(context, "certificados-titulos", "delete");
   const { grupoModuloId, moduloEstudianteId, documentoId } = data ?? {};
@@ -4415,11 +4601,9 @@ export const deleteTitulo = runWith({ timeoutSeconds: 180 }).https.onCall(async 
     const selected = documents.find(row => row.id === documentoId);
     if (!selected) throw new https.HttpsError("not-found", "El título ya no está generado.");
     if ((selected.generadoEn ?? null) !== (data?.generadoEn ?? null)) throw new https.HttpsError("aborted", TITLE_DOCUMENT_CHANGED);
-    const filesRemoved = await deleteCertificateFiles(documents.flatMap(row => [row.pdfPath, row.excelPath]));
-    if (!filesRemoved) throw new https.HttpsError("unavailable", "No se pudieron retirar todos los archivos. Vuelve a pulsar Eliminar para completar la operación.");
-    // Keep the records available for retry until Storage confirms that every file is gone.
     await deleteTitleDocumentRecords(documents);
-    return { filesRemoved: true };
+    const filesRemoved = await deleteCertificateFiles(documents.flatMap(row => [row.pdfPath, row.excelPath]));
+    return { filesRemoved, nextRegistrationNumber: await titleRegistrationSuggestion().catch(() => null) };
   } catch (error) {
     if (error instanceof https.HttpsError) throw error;
     if (String(error).includes(TITLE_DOCUMENT_CHANGED)) throw new https.HttpsError("aborted", TITLE_DOCUMENT_CHANGED);
@@ -4428,8 +4612,18 @@ export const deleteTitulo = runWith({ timeoutSeconds: 180 }).https.onCall(async 
   }
 });
 
+async function* downloadTitleWordFiles(paths: string[]) {
+  const concurrency = 6;
+  for (let index = 0; index < paths.length; index += concurrency) {
+    yield* await Promise.all(paths.slice(index, index + concurrency).map(downloadStorageBuffer));
+  }
+}
+
 export const descargarCertificadosTitulosSeleccionados = runWith({ timeoutSeconds: 180, memory: "1GB" }).https.onCall(async (data: DownloadCertificadosTitulosInput, context) => {
-  const tipoDocumento = certificadoTituloTipo(data?.tipoDocumento);
+  const tipoDocumento = data?.tipoDocumento === "resolucion-expedito"
+    ? "resolucion-expedito"
+    : certificadoTituloTipo(data?.tipoDocumento);
+  const titleBatch = tipoDocumento === "titulo" || tipoDocumento === "resolucion-expedito";
   await requirePermission(context, tipoDocumento === "diploma" ? "diplomas" : "certificados-titulos", "view");
   const requestedFormat = String(data?.formato || "pdf").toLowerCase();
   const formato = requestedFormat === "word" || requestedFormat === "excel" ? requestedFormat : "pdf";
@@ -4459,26 +4653,33 @@ export const descargarCertificadosTitulosSeleccionados = runWith({ timeoutSecond
       }
       const buffers = await Promise.all(orderedDocuments.map((documento) => downloadStorageBuffer(documento?.pdfPath ?? "")));
       const combined = await combinePdfBuffers(buffers);
+      const fileName = `${tipoDocumento}-${timestamp}.pdf`;
       const file = await uploadBuffer(
-        `documentos/certificados-titulos/lotes/${tipoDocumento}-${timestamp}.pdf`,
+        `documentos/certificados-titulos/lotes/${titleBatch ? randomUUID() + "-" : ""}${fileName}`,
         combined,
         "application/pdf",
+        titleBatch ? fileName : undefined,
       );
       return { formato, file };
     }
 
     if (formato === "word") {
       if (orderedDocuments.some(documento => !documento?.excelPath?.endsWith(".docx"))) {
-        throw new https.HttpsError("failed-precondition", "Usa Generar para preparar en Word los certificados seleccionados que todavía están en Excel.");
+        throw new https.HttpsError("failed-precondition", titleBatch
+          ? "Todos los documentos seleccionados deben tener una versión en Word."
+          : "Usa Generar para preparar en Word los certificados seleccionados que todavía están en Excel.");
       }
-      if (single?.excelPath && single.excelUrl) {
+      if (!titleBatch && single?.excelPath && single.excelUrl) {
         return { formato, file: { path: single.excelPath, url: single.excelUrl, contentType: WORD_CONTENT_TYPE } };
       }
-      const buffers = await Promise.all(orderedDocuments.map(documento => downloadStorageBuffer(documento!.excelPath!)));
+      const paths = orderedDocuments.map(documento => documento!.excelPath!);
+      const combined = titleBatch
+        ? await combineTitleWordDocuments(downloadTitleWordFiles(paths))
+        : await combineCertificateWordDocuments(await Promise.all(paths.map(downloadStorageBuffer)));
       const fileName = `${tipoDocumento}-${timestamp}.docx`;
       const file = await uploadBuffer(
-        `documentos/certificados-titulos/lotes/${fileName}`,
-        await combineCertificateWordDocuments(buffers),
+        `documentos/certificados-titulos/lotes/${titleBatch ? randomUUID() + "-" : ""}${fileName}`,
+        combined,
         WORD_CONTENT_TYPE,
         fileName,
         "attachment",

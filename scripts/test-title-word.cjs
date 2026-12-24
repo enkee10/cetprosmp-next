@@ -44,7 +44,12 @@ async function main() {
     await fs.mkdir(output, { recursive: true });
     const previewInput = { nombres: 'ANA', apellidoPaterno: 'PRUEBA', apellidoMaterno: 'LOCAL', programa, directora: 'DIRECTORA DE PRUEBA', tituloAnio, dni: '01234567', numeroTitulo: 27,
       modulos: [{ titulo: 'MÓDULO PRIMERO', horas: 500 }, { titulo: 'MÓDULO SEGUNDO', horas: 600 }], generatedAt: new Date('2027-01-01T02:00:00Z') };
-    const previewTokens = buildTitleTokens({ ...previewInput, sexo: 'F', titleIssueDate: '2028-02-29' });
+    const previewTokens = buildTitleTokens({
+      ...previewInput, titleIssueDate: '2028-02-29', resolutionNumber: 24, expedienteNumber: 670, reportNumber: 9,
+    });
+    assert.equal(previewTokens['resolucion-expedito']['[informe]'], '09');
+    assert.equal(previewTokens['resolucion-expedito']['[num_inf]'], '09');
+    assert.equal(buildTitleTokens({ ...previewInput, reportNumber: 109 })['resolucion-expedito']['[informe]'], '109');
     for (const name of ['titulo-programa-estudio', 'resolucion-expedito']) {
       const template = await fs.readFile(path.join(source, `${name}.docx`));
       const tipoDocumento = name === 'titulo-programa-estudio' ? 'titulo' : 'resolucion-expedito';
@@ -69,16 +74,14 @@ async function main() {
         const disabledWord = await JSZip.loadAsync(await fillWordTemplate(template, disabled));
         assert(textOf(await disabledWord.file('word/document.xml').async('string')).includes('0000-AT-01234567-2026'));
       } else {
-        assert.equal(text.split('Ana Prueba Local').length - 1, 2);
-        assert(text.includes('Que doña Ana Prueba Local,'));
-        const maleTokens = buildTitleTokens({ ...previewInput, nombres: 'JUAN', sexo: 'M' });
-        const maleWord = await JSZip.loadAsync(await fillWordTemplate(template, maleTokens[tipoDocumento]));
-        assert(textOf(await maleWord.file('word/document.xml').async('string')).includes('Que don Juan Prueba Local,'));
+        assert(text.includes('Ana Prueba Local'));
+        assert(!/\b(?:don|doña)\s+Ana Prueba Local/.test(text));
+        assert(text.includes('29 de febrero del 2028'));
         assert(text.includes(programa));
         assert(text.includes(tituloAnio) && !text.includes('““') && !text.includes('””'));
         assert(!text.includes('[nombre del año]'));
-        for (const key of ['[res]', '[expediente]', '[informe]']) assert(text.includes(key));
-        assert(text.includes('MÓDULO PRIMERO') && text.includes('MÓDULO SEGUNDO'));
+        for (const key of ['[res]', '[expediente]', '[informe]', '[fecha res}', 'programa de estudios]']) assert(!text.includes(key));
+        assert(text.includes('24-') && text.includes('670-2028') && text.includes('09-2028'));
       }
       await fs.writeFile(path.join(output, `${name}.docx`), result);
     }

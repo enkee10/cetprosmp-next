@@ -3,6 +3,7 @@
 import { httpsCallable } from 'firebase/functions';
 import { functions } from './firebase';
 import type { BienesPage, BienInstitucional, BienTransferencia, CatalogoInventario, FichaBien, FichaInventario, InventoryKey, PersonalInventario, InventarioSesion, InventarioTransferencia } from './inventarios';
+import type { BienKey, CambiosImagenesBien, ImagenesBienResult } from './inventarios';
 
 export const listCatalogo = httpsCallable<undefined, CatalogoInventario>(functions, 'listInventarioCatalogo');
 export const listPersonalInventarios = httpsCallable<undefined, { personal: PersonalInventario[] }>(functions, 'listInventarioPersonal');
@@ -13,7 +14,8 @@ export const listPersonal = httpsCallable<undefined, { personal?: Array<{
 export const listBienes = httpsCallable<InventoryKey & { despuesDe: string | null; incluirTotal?: boolean; pageSize?: number }, BienesPage>(functions, 'listInventarioBienes');
 export const listBienesGeneral = httpsCallable<Partial<InventoryKey> & { general: true; inventarios?: InventoryKey[]; despuesDe: string | null; incluirTotal?: boolean; pageSize?: number }, BienesPage<BienInstitucional>>(functions, 'listInventarioBienes');
 export const listBienesTransferencia = httpsCallable<InventoryKey & { despuesDe: string | null; resumen: true }, BienesPage<BienTransferencia>>(functions, 'listInventarioBienes');
-export const saveBien = httpsCallable<InventoryKey & { id: string; bien: FichaBien; editar: boolean; asignacion?: InventoryKey; escaneo?: { campaniaId: string; solicitudId: string } }, {
+export const getImagenesBienes = httpsCallable<{ bienes: BienKey[]; soloPrimera?: boolean }, { imagenes: Record<string, ImagenesBienResult> }>(functions, 'getInventarioImagenes');
+export const saveBien = httpsCallable<InventoryKey & { id: string; bien: FichaBien; editar: boolean; asignacion?: InventoryKey; imagenes?: CambiosImagenesBien; escaneo?: { campaniaId: string; solicitudId: string } }, {
   id: string; inventarioId: string; tipoInventario: InventoryKey['tipo'];
 }>(functions, 'saveInventarioBien');
 export const deleteBien = httpsCallable<InventoryKey & { id: string }, { id: string }>(functions, 'deleteInventarioBien');

@@ -7,7 +7,7 @@ const root = path.resolve(__dirname, '..');
 
 (async () => {
   const mocks = {
-    '@/lib/inventariosApi': `export const scanBien=async input=>{window.scans.push(input.codigo);if(window.holdScan)await new Promise(resolve=>{window.resumeScan=resolve;});return{data:{encontrado:input.codigo!=='209991'||window.created.some(row=>row.bien.codigoInterno===input.codigo),descripcion:'Bien de prueba',transferido:false}};};export const saveBien=async input=>{window.created.push(input);return{data:{}};};`,
+    '@/lib/inventariosApi': `export const getImagenesBienes=async()=>({data:{imagenes:{}}});export const scanBien=async input=>{window.scans.push(input.codigo);if(window.holdScan)await new Promise(resolve=>{window.resumeScan=resolve;});return{data:{encontrado:input.codigo!=='209991'||window.created.some(row=>row.bien.codigoInterno===input.codigo),descripcion:'Bien de prueba',transferido:false}};};export const saveBien=async input=>{window.created.push(input);return{data:{}};};`,
   };
   const bundle = await build({ stdin: {
     contents: `import React from'react';import{createRoot}from'react-dom/client';import{ThemeProvider}from'@mui/material/styles';import theme from'./src/theme/theme';import Scanner from'./src/components/intranet/inventarios/InventarioScanner';import{InventarioBarcodeReader}from'./src/lib/inventarioBarcodeReader';import{BrowserMultiFormatOneDReader}from'@zxing/browser';import JsBarcode from'jsbarcode';

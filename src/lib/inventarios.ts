@@ -31,6 +31,11 @@ export type CatalogoInventario = {
 
 export const estadosConservacion = ['Nuevo', 'Bueno', 'Regular', 'Malo', 'Perdido', 'Baja'] as const;
 export type EstadoConservacion = typeof estadosConservacion[number];
+export type ImagenBien = { id: string; url: string; miniaturaUrl: string; ancho: number; alto: number };
+export type CambiosImagenesBien = { version: string; solicitudId: string; fotos: { id: string; contenido?: string }[] };
+export type BienKey = InventoryKey & { id: string };
+export type ImagenesBienResult = { imagenes: ImagenBien[]; version: string };
+export const imagenesBienKey = (bien: BienKey) => `${bien.tipo}:${bien.inventarioId}:${bien.id}`;
 
 export type FichaBien = {
   miniatura: string;
@@ -51,7 +56,7 @@ export type FichaBien = {
   ambienteId: string;
 };
 
-export type BienInventario = FichaBien & { id: string; inventarioCampaniaId?: string; trazabilidadId?: string };
+export type BienInventario = FichaBien & { id: string; inventarioCampaniaId?: string; trazabilidadId?: string; imagenesCount?: number };
 export type BienInstitucional = BienInventario & {
   tipoInventario: TipoInventario; inventarioId: string; ruta: string;
 };

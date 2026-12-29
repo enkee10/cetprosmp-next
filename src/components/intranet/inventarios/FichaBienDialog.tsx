@@ -1,14 +1,17 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import AddPhotoAlternateOutlinedIcon from '@mui/icons-material/AddPhotoAlternateOutlined';
 import {
-  Alert, Autocomplete, Avatar, Box, Button, MenuItem, Stack, TextField, Typography,
+  Alert, Autocomplete, Avatar, Box, Button, Chip, IconButton, LinearProgress, MenuItem, Stack, TextField, Typography,
 } from '@mui/material';
+import CloseIcon from '@mui/icons-material/Close';
 import Modal1 from '@/components/Modal1';
-import { imageFileToOptimizedDataUrl } from '@/lib/imageOptimization';
+import { prepararImagenBien, type ImagenBienPendiente } from '@/lib/inventarioImagenes';
+import { useInventarioImagenes } from '@/hooks/useInventarioImagenes';
+import ImagenBienModal from './ImagenBienModal';
 import {
-  estadosConservacion, type BienInventario, type FichaBien, type InventoryKey,
+  estadosConservacion, imagenesBienKey, type BienInventario, type CambiosImagenesBien, type FichaBien, type ImagenBien, type InventoryKey,
 } from '@/lib/inventarios';
 
 const atributos = [
@@ -29,7 +32,7 @@ type Props = {
   soloLectura: boolean;
   codigoInicial?: string;
   onClose: () => void;
-  onSave: (id: string, ficha: FichaBien, asignacion: InventoryKey) => Promise<void>;
+  onSave: (id: string, ficha: FichaBien, asignacion: InventoryKey, imagenes?: CambiosImagenesBien) => Promise<void>;
 };
 
 export default function FichaBienDialog({ asignaciones, asignacionInicial, bien, soloLectura, codigoInicial = '', onClose, onSave }: Props) {
@@ -39,6 +42,14 @@ export default function FichaBienDialog({ asignaciones, asignacionInicial, bien,
     option.tipo === asignacionInicial.tipo && option.inventarioId === asignacionInicial.inventarioId) ?? null);
   const [guardando, setGuardando] = useState(false);
   const [preparandoImagen, setPreparandoImagen] = useState(false);
+  const [imagenes, setImagenes] = useState<ImagenBienPendiente[]>([]), [imagenAbierta, setImagenAbierta] = useState<ImagenBien | null>(null);
+  const [imagenesModificadas, setImagenesModificadas] = useState(false);
+  const solicitudImagenes = useRef(crypto.randomUUID());
+  const { datos: imagenesCargadas, loading: cargandoImagenes, error: errorImagenes, reload: recargarImagenes } = useInventarioImagenes(bien ? [{ ...asignacionInicial, id: bien.id }] : [], Boolean(bien));
+  const imagenesGuardadas = imagenesCargadas[imagenesBienKey({ ...asignacionInicial, id })];
+  useEffect(() => {
+    if (imagenesGuardadas) { setImagenes(imagenesGuardadas.imagenes); setImagenesModificadas(false); }
+  }, [imagenesGuardadas]);
   const [error, setError] = useState('');
   const disabled = soloLectura || guardando;
   const close = () => { if (!guardando) onClose(); };
@@ -47,15 +58,17 @@ export default function FichaBienDialog({ asignaciones, asignacionInicial, bien,
     setFicha(previous => ({ ...previous, [field]: value }));
   }
 
-  async function loadImage(file: File) {
+  function cambiarImagenes(fotos: ImagenBienPendiente[]) {
+    setImagenes(fotos); setImagenesModificadas(true); solicitudImagenes.current = crypto.randomUUID();
+  }
+
+  async function loadImages(files: File[]) {
+    if (files.length + imagenes.length > 3) { setError('Puedes guardar hasta tres imágenes por bien.'); return; }
     setPreparandoImagen(true);
     setError('');
     try {
-      const miniatura = await imageFileToOptimizedDataUrl(file, 240);
-      if (!miniatura.startsWith('data:image/jpeg;base64,') || miniatura.length > 128_000) {
-        throw new Error('Selecciona otra imagen para la miniatura.');
-      }
-      change('miniatura', miniatura);
+      const fotos = await Promise.all(files.map(prepararImagenBien));
+      cambiarImagenes([...imagenes, ...fotos]);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo abrir la imagen.');
     } finally {
@@ -71,7 +84,10 @@ export default function FichaBienDialog({ asignaciones, asignacionInicial, bien,
     setGuardando(true);
     try {
       await onSave(id, { ...ficha, ambienteId: asignacion.tipo === 'ambiente' ? asignacion.inventarioId : '' },
-        { tipo: asignacion.tipo, inventarioId: asignacion.inventarioId });
+        { tipo: asignacion.tipo, inventarioId: asignacion.inventarioId }, imagenesModificadas ? {
+          version: imagenesGuardadas?.version ?? '', solicitudId: solicitudImagenes.current,
+          fotos: imagenes.map(({ id: fotoId, contenido }) => ({ id: fotoId, ...(contenido ? { contenido } : {}) })),
+        } : undefined);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo guardar el bien.');
     } finally {
@@ -80,38 +96,37 @@ export default function FichaBienDialog({ asignaciones, asignacionInicial, bien,
   }
 
   return (
-    <Modal1 open maxWidth="lg" onClose={close}
+    <><Modal1 open maxWidth="lg" onClose={close} disableEnforceFocus={Boolean(imagenAbierta)}
       title={bien ? (soloLectura ? 'Ficha del bien' : 'Editar bien') : 'Registrar bien'}>
       <Box component="form" onSubmit={submit} sx={{ pt: 1.5 }}>
         <Stack gap={2.5}>
           {error && <Alert severity="error">{error}</Alert>}
-          <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ xs: 'flex-start', sm: 'center' }} gap={2}>
-            <Avatar variant="rounded" src={ficha.miniatura || undefined} alt="Miniatura del bien"
-              sx={{ width: 88, height: 88, bgcolor: 'action.hover', color: 'text.secondary' }}>
-              <AddPhotoAlternateOutlinedIcon />
-            </Avatar>
-            <Stack gap={0.5}>
-              <Typography fontWeight={700}>Miniatura</Typography>
-              {!soloLectura && (
-                <Stack direction="row" flexWrap="wrap" gap={1}>
-                  <Button component="label" variant="outlined" size="small" disabled={disabled || preparandoImagen}>
-                    {preparandoImagen ? 'Preparando imagen…' : ficha.miniatura ? 'Cambiar imagen' : 'Subir imagen'}
-                    <Box component="input" type="file" accept="image/*" aria-label="Miniatura del bien" disabled={disabled || preparandoImagen}
-                      sx={{ position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden' }}
-                      onChange={(event) => {
-                        const file = event.currentTarget.files?.[0];
-                        event.currentTarget.value = '';
-                        if (file) void loadImage(file);
-                      }} />
-                  </Button>
-                  {ficha.miniatura && (
-                    <Button size="small" disabled={disabled || preparandoImagen} onClick={() => change('miniatura', '')}>
-                      Quitar imagen
-                    </Button>
-                  )}
-                </Stack>
-              )}
+          <Stack gap={1}>
+            <Typography fontWeight={700}>Imágenes ({imagenes.length}/3)</Typography>
+            {cargandoImagenes && <LinearProgress aria-label="Cargando miniaturas del bien" />}
+            {errorImagenes && <Alert severity="warning" action={<Button onClick={recargarImagenes}>Reintentar</Button>}>{errorImagenes}</Alert>}
+            <Stack direction="row" gap={2} flexWrap="wrap">
+              {imagenes.map((foto, index) => <Stack key={foto.id} gap={0.5} sx={{ width: 88 }}>
+                <Box sx={{ position: 'relative' }}>
+                  <Box component="button" type="button" aria-label={`Ver imagen ${index + 1} del bien`} onClick={() => setImagenAbierta(foto)}
+                    sx={{ p: 0, border: 0, bgcolor: 'transparent', cursor: 'zoom-in', borderRadius: 1 }}>
+                    <Avatar variant="rounded" src={foto.miniaturaUrl} alt={`Imagen ${index + 1}`} slotProps={{ img: { loading: 'lazy', decoding: 'async' } }} sx={{ width: 88, height: 88 }} />
+                  </Box>
+                  {!soloLectura && <IconButton size="small" aria-label={`Quitar imagen ${index + 1}`} disabled={disabled || preparandoImagen || cargandoImagenes}
+                    onClick={() => cambiarImagenes(imagenes.filter(f => f.id !== foto.id))} sx={{ position: 'absolute', top: -8, right: -8, bgcolor: 'background.paper', boxShadow: 1 }}><CloseIcon fontSize="small" /></IconButton>}
+                </Box>
+                {index === 0 ? <Chip label="Principal" size="small" /> : !soloLectura && <Button size="small" disabled={disabled || preparandoImagen || cargandoImagenes}
+                  sx={{ fontSize: 11, lineHeight: 1.2 }} onClick={() => cambiarImagenes([foto, ...imagenes.filter(f => f.id !== foto.id)])}>Usar como principal</Button>}
+              </Stack>)}
+              {!imagenes.length && !cargandoImagenes && <Avatar variant="rounded" sx={{ width: 88, height: 88, bgcolor: 'action.hover', color: 'text.secondary' }}><AddPhotoAlternateOutlinedIcon /></Avatar>}
             </Stack>
+            {!soloLectura && <Button component="label" variant="outlined" size="small" sx={{ alignSelf: 'flex-start' }} disabled={disabled || preparandoImagen || cargandoImagenes || Boolean(errorImagenes) || imagenes.length >= 3}>
+              {preparandoImagen ? 'Preparando imágenes…' : 'Agregar imágenes'}
+              <Box component="input" type="file" multiple accept="image/*" aria-label="Imágenes del bien" disabled={disabled || preparandoImagen || cargandoImagenes || imagenes.length >= 3}
+                sx={{ position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden' }} onChange={event => {
+                  const files = Array.from(event.currentTarget.files ?? []); event.currentTarget.value = ''; if (files.length) void loadImages(files);
+                }} />
+            </Button>}
           </Stack>
           <Box sx={{
             display: 'grid', gap: 2, gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' },
@@ -158,6 +173,6 @@ export default function FichaBienDialog({ asignaciones, asignacionInicial, bien,
           )}
         </Stack>
       </Box>
-    </Modal1>
+    </Modal1>{imagenAbierta && <ImagenBienModal imagen={imagenAbierta} descripcion={ficha.denominacion} onClose={() => setImagenAbierta(null)} />}</>
   );
 }

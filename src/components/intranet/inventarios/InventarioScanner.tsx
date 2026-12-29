@@ -91,8 +91,8 @@ export default function InventarioScanner({ sesion, destino, onClose, onChanged 
     </Modal1>
     {nuevo && <FichaBienDialog key={nuevo.codigo} bien={null} codigoInicial={nuevo.codigo} soloLectura={false}
       asignaciones={[destino]} asignacionInicial={destino} onClose={() => { setNuevo(null); if (last.current) last.current.seen = Date.now(); }}
-      onSave={async (id, bien, asignacion) => {
-        await saveBien({ ...destino, id, bien, editar: false, asignacion, escaneo: { campaniaId: sesion.id, solicitudId: nuevo.solicitudId } });
+      onSave={async (id, bien, asignacion, imagenes) => {
+        await saveBien({ ...destino, id, bien, editar: false, asignacion, ...(imagenes ? { imagenes } : {}), escaneo: { campaniaId: sesion.id, solicitudId: nuevo.solicitudId } });
         setMessage(`${nuevo.codigo} · ${bien.denominacion} · Registrado en ${destino.label}`); setNuevo(null);
         if (last.current) last.current.seen = Date.now(); onChanged();
       }} />}

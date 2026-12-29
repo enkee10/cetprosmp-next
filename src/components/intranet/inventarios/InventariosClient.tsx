@@ -23,6 +23,8 @@ import PersonalAvatar from '@/components/intranet/PersonalAvatar';
 import { useIntranetPermissions } from '@/hooks/useIntranetPermissions';
 import { deleteBien, deleteInventario, listBienes, listBienesGeneral, listCatalogo, listPersonal, saveBien, quitarBien } from '@/lib/inventariosApi';
 import { useInventarioSesion } from '@/hooks/useInventarioSesion';
+import { useInventarioImagenes } from '@/hooks/useInventarioImagenes';
+import { imagenesBienKey, type CambiosImagenesBien, type ImagenBien } from '@/lib/inventarios';
 import type {
   AmbienteInventario, BienesPage, BienInstitucional, CatalogoInventario, ComunInventario, DocenteInventario, FichaBien, InventoryKey, TipoInventario,
 } from '@/lib/inventarios';
@@ -31,6 +33,7 @@ import { EditarInventarioDialog, EliminarInventarioDialog, TransferirInventarioD
 import Comunes from './Comunes';
 import InventarioScanner from './InventarioScanner';
 import TransferenciasBien from './TransferenciasBien';
+import ImagenBienModal from './ImagenBienModal';
 
 const basePath = '/intranet/inventarios';
 const bienesPageSize = 100;
@@ -231,6 +234,7 @@ function Inventario({ inventario, catalogo }: {
   const [visibility, setVisibility] = useState<GridColumnVisibilityModel>({ codigoSaa: false });
   const columnVisibility = useMemo(() => smartphone ? { ...visibility, codigoInterno: false } : visibility, [smartphone, visibility]);
   const [pagina, setPagina] = useState<BienesPage<BienInstitucional> | null>(null);
+  const [imagenAbierta, setImagenAbierta] = useState<{ imagen: ImagenBien; descripcion: string } | null>(null);
   const [cursores, setCursores] = useState<(string | null)[]>([null]);
   const [recarga, setRecarga] = useState(0);
   const [rowCount, setRowCount] = useState(0);
@@ -249,6 +253,8 @@ function Inventario({ inventario, catalogo }: {
   const ambiente = item && 'codigo' in item ? item : null;
   const tipo = inventario?.tipo;
   const inventarioId = item?.id;
+  const imageKeys = useMemo(() => (pagina?.bienes ?? []).map(row => ({ tipo: row.tipoInventario, inventarioId: row.inventarioId, id: row.id })), [pagina]);
+  const { datos: fotosPagina, error: errorFotos, reload: recargarFotos } = useInventarioImagenes(imageKeys, !cargando && columnVisibility.miniatura !== false, true);
   const opciones = useMemo(() => [
     ...catalogo.ambientes.map(row => ({ tipo: 'ambiente' as const, inventarioId: row.id, label: `${row.codigo.split('-')[0]} · ${row.nombre}` })),
     ...catalogo.comunes.map(row => ({ tipo: 'comun' as const, inventarioId: row.id, label: row.nombre })),
@@ -308,11 +314,11 @@ function Inventario({ inventario, catalogo }: {
     if (siguiente === page + 1 && pagina?.siguiente) cambiarPagina([...cursores, pagina.siguiente]);
   }
 
-  async function guardar(id: string, bien: FichaBien, asignacion: InventoryKey) {
+  async function guardar(id: string, bien: FichaBien, asignacion: InventoryKey, imagenes?: CambiosImagenesBien) {
     const origen = ficha?.bien ? { tipo: ficha.bien.tipoInventario, inventarioId: ficha.bien.inventarioId }
       : tipo && inventarioId ? { tipo, inventarioId } : filtro;
     if (!origen) throw new Error('Selecciona un ambiente o docente.');
-    const { data } = await saveBien({ ...origen, id, bien, asignacion, editar: Boolean(ficha?.bien) });
+    const { data } = await saveBien({ ...origen, id, bien, asignacion, editar: Boolean(ficha?.bien), ...(imagenes ? { imagenes } : {}) });
     setFicha(null);
     const destino = opciones.find(row => row.tipo === data.tipoInventario && row.inventarioId === data.inventarioId);
     setMensaje((data.tipoInventario !== origen.tipo || data.inventarioId !== origen.inventarioId) && destino
@@ -347,12 +353,14 @@ function Inventario({ inventario, catalogo }: {
     const fields: GridColDef<BienInstitucional>[] = [
       {
         field: 'miniatura', headerName: 'Pic.', width: 52, minWidth: 52, maxWidth: 52, resizable: false,
-        renderCell: ({ row }) => (
-          <Avatar variant="rounded" src={row.miniatura || undefined} alt={row.miniatura ? row.denominacion : undefined}
-            sx={{ width: 46, height: 46, flexShrink: 0, bgcolor: 'action.hover', color: 'text.secondary' }}>
-            <ImageOutlinedIcon fontSize="small" />
-          </Avatar>
-        ),
+        renderCell: ({ row, tabIndex }) => {
+          const foto = fotosPagina[imagenesBienKey({ tipo: row.tipoInventario, inventarioId: row.inventarioId, id: row.id })]?.imagenes[0];
+          const avatar = <Avatar variant="rounded" src={foto?.miniaturaUrl} alt={foto ? row.denominacion : undefined} slotProps={{ img: { loading: 'lazy', decoding: 'async' } }}
+            sx={{ width: 46, height: 46, flexShrink: 0, bgcolor: 'action.hover', color: 'text.secondary' }}><ImageOutlinedIcon fontSize="small" /></Avatar>;
+          return foto ? <Box component="button" type="button" aria-label={`Ver imagen de ${row.denominacion}`} tabIndex={tabIndex}
+            onClick={() => setImagenAbierta({ imagen: foto, descripcion: row.denominacion })}
+            sx={{ display: 'flex', p: 0, border: 0, bgcolor: 'transparent', borderRadius: 1, cursor: 'zoom-in' }}>{avatar}</Box> : avatar;
+        },
       },
       { field: 'codigoInterno', headerName: 'Cod. Int.', width: 100, minWidth: 80, maxWidth: 100, hideable: !smartphone },
       { field: 'codigoPatrimonial', headerName: 'Cod. Patr.', width: 160 },
@@ -408,7 +416,7 @@ function Inventario({ inventario, catalogo }: {
       ...fields.filter(column => column.field === 'miniatura' || column.field === 'denominacion'),
       ...fields.filter(column => column.field !== 'miniatura' && column.field !== 'denominacion'),
     ];
-  }, [cargando, eliminando, smartphone, tableWidth]);
+  }, [cargando, eliminando, smartphone, tableWidth, fotosPagina]);
 
   const titulo = item ? `Bienes · ${item.nombre}${ambiente ? ` (${ambiente.codigo})` : ''}` : 'Bienes';
   const scanButton = <IconButton type="button" color="primary" aria-label="Escanear código de barras" title={!sesion?.activa ? 'El inventario está pausado' : !filtro ? 'Selecciona un ambiente o docente' : 'Escanear código de barras'}
@@ -455,6 +463,7 @@ function Inventario({ inventario, catalogo }: {
     }>
       <Stack gap={1.5}>
         {sessionError && <Alert severity="warning" action={<Button onClick={() => void reloadSesion()}>Reintentar</Button>}>{sessionError}</Alert>}
+        {errorFotos && <Alert severity="warning" action={<Button onClick={recargarFotos}>Reintentar</Button>}>{errorFotos}</Alert>}
         {sesion?.id && <Typography variant="body2" color="text.secondary" sx={{ px: 1 }}>Inventario {sesion.numero} · {sesion.activa ? 'En curso' : 'Pausado'} · Los bienes en gris están pendientes de verificar.</Typography>}
         {mensaje && <AutoDismissAlert severity="success" onClose={() => setMensaje('')}>{mensaje}</AutoDismissAlert>}
         {eliminando && <LinearProgress aria-label="Eliminando bien" />}
@@ -517,6 +526,7 @@ function Inventario({ inventario, catalogo }: {
         </Menu>
         {scanner && sesion && <InventarioScanner destino={scanner.destino} sesion={{ ...sesion, id: scanner.campaniaId, activa: sesion.activa && sesion.id === scanner.campaniaId }} onClose={() => setScanner(null)} onChanged={() => cambiarPagina([null])} />}
         {historial && <TransferenciasBien bien={historial} onClose={() => setHistorial(null)} />}
+        {imagenAbierta && <ImagenBienModal imagen={imagenAbierta.imagen} descripcion={imagenAbierta.descripcion} onClose={() => setImagenAbierta(null)} />}
         {ficha && (
           <FichaBienDialog asignaciones={ficha.bien && !puedeEditarBien(ficha.bien) ? opciones : opciones.filter(puedeAsignar)} asignacionInicial={{ tipo: ficha.bien?.tipoInventario ?? tipo ?? filtro!.tipo, inventarioId: ficha.bien?.inventarioId ?? inventarioId ?? filtro!.inventarioId }} bien={ficha.bien}
             soloLectura={Boolean(ficha.bien) && !puedeEditarBien(ficha.bien!)} onClose={() => setFicha(null)} onSave={guardar} />

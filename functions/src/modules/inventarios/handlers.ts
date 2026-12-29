@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { dataConnect } from "../core/dataConnectCore.js";
 import { assertManageInventory, canManageInventory, inventoryAccess, requireInventoryAdmin } from "./access.js";
 import { bienClave, recordTransfer, sessionRef, transferItem } from "./movimientos.js";
+import { deleteInventarioImageFiles, prepareInventarioImages, type ImagenBien } from "./imagenes.js";
 
 export const collections = { ambiente: "inventarioAmbientes", docente: "inventarioDocentes", comun: "inventarioComunes" } as const;
 const pageSize = 100;
@@ -17,6 +18,7 @@ const textFields = {
   denominacion: 160, marca: 100, modelo: 100, tipo: 100, color: 100,
   serie: 100, dimensiones: 100, situacion: 100,
 } as const;
+const bienListFields = [...Object.keys(textFields), "codigoInterno", "codigoPatrimonial", "codigoSaa", "cantidad", "estado", "observacion", "ambienteId", "trazabilidadId", "inventarioCampaniaId", "imagenesCount"];
 
 export function firestoreInventarios() {
   const host = process.env.FIRESTORE_EMULATOR_HOST ?? "";
@@ -221,7 +223,7 @@ export const listInventarioBienes = https.onCall(async (data, context) => {
 
   const consulta = bienes.orderBy("denominacion");
   const limite = data?.resumen === true ? 20 : readPageSize(data?.pageSize);
-  const ordenados = data?.resumen === true ? consulta.select("denominacion", "codigoInterno", "codigoSaa") : consulta;
+  const ordenados = data?.resumen === true ? consulta.select("denominacion", "codigoInterno", "codigoSaa") : consulta.select(...bienListFields);
   const [pagina, conteo] = await Promise.all([
     (cursor ? ordenados.startAfter(cursor) : ordenados).limit(limite + 1).get(),
     data?.incluirTotal === false || data?.resumen === true ? undefined : consulta.count().get(),
@@ -230,7 +232,7 @@ export const listInventarioBienes = https.onCall(async (data, context) => {
     ...(conteo ? { total: conteo.data().count } : {}),
     bienes: pagina.docs.slice(0, limite).map(doc => {
       const { creadoEn, actualizadoEn, ...bien } = doc.data();
-      return { ...bien, id: doc.id };
+      return { ...bien, ...(data?.resumen === true ? {} : { miniatura: "" }), id: doc.id };
     }),
     siguiente: pagina.size > limite ? pagina.docs[limite - 1].id : null,
   };
@@ -268,7 +270,7 @@ async function listBienesInstitucionales(db: Firestore, data: Record<string, unk
     const inicio = cursor ? inventarios.findIndex(ref => ref.path === cursor.ref.parent.parent?.path) : 0;
     for (const inventario of inventarios.slice(inicio)) {
       if (!(await inventario.get()).exists) throw new https.HttpsError("not-found", "El inventario seleccionado no existe.");
-      const consulta = inventario.collection("bienes").orderBy(FieldPath.documentId());
+      const consulta = inventario.collection("bienes").orderBy(FieldPath.documentId()).select(...bienListFields);
       const mismoInventario = cursor?.ref.parent.parent?.path === inventario.path;
       const pagina = await (cursor && mismoInventario ? consulta.startAfter(cursor) : consulta)
         .limit(limite + 1 - encontrados.length).get();
@@ -276,7 +278,7 @@ async function listBienesInstitucionales(db: Firestore, data: Record<string, unk
       if (encontrados.length > limite) break;
     }
   } else {
-    const consulta = db.collectionGroup("bienes").orderBy(FieldPath.documentId());
+    const consulta = db.collectionGroup("bienes").orderBy(FieldPath.documentId()).select(...bienListFields);
     let despues = cursor;
     while (encontrados.length <= limite) {
       const cantidad = limite + 1 - encontrados.length;
@@ -302,7 +304,7 @@ async function listBienesInstitucionales(db: Firestore, data: Record<string, unk
     ...(total === undefined ? {} : { total }),
     bienes: encontrados.slice(0, limite).map(doc => {
       const { creadoEn, actualizadoEn, ...bien } = doc.data();
-      return { ...bien, id: doc.id, ruta: doc.ref.path, ...bienInventoryPath(doc.ref.path)! };
+      return { ...bien, miniatura: "", id: doc.id, ruta: doc.ref.path, ...bienInventoryPath(doc.ref.path)! };
     }),
     siguiente: encontrados.length > limite ? encontrados[limite - 1].ref.path : null,
   };
@@ -335,8 +337,20 @@ export const saveInventarioBien = https.onCall(async (data, context) => {
   const origenBien = inventario.collection("bienes").doc(id);
   const destinoBien = destino.collection("bienes").doc(id);
   const mover = origenBien.path !== destinoBien.path;
+  let imagePlan: Awaited<ReturnType<typeof prepareInventarioImages>> | undefined;
+  if (data?.imagenes !== undefined) {
+    const [original, target, parent, destinationParent] = await db.getAll(origenBien, destinoBien, inventario, destino);
+    if (!parent.exists || !destinationParent.exists) throw new https.HttpsError("not-found", "El inventario de asignación ya no existe.");
+    assertManageInventory(access, parent); assertManageInventory(access, destinationParent);
+    if (editar && !original.exists && !target.exists) throw new https.HttpsError("not-found", "El bien ya no existe.");
+    if ((!editar && original.exists && mover && !target.exists) || (mover && original.exists && target.exists) ||
+      (!editar && target.exists && target.get("imagenesVersion") !== data.imagenes?.solicitudId)) {
+      throw new https.HttpsError("already-exists", "Este bien ya existe. Vuelve a abrir su ficha para modificar las imágenes.");
+    }
+    imagePlan = await prepareInventarioImages(data.imagenes, original.exists ? original : target, destinoBien.path);
+  }
 
-  await db.runTransaction(async transaction => {
+  const imagesApplied = await db.runTransaction(async transaction => {
     const padres = new Map([inventario, destino, ...(ambiente ? [ambiente] : [])].map(ref => [ref.path, ref]));
     const [origenDoc, ...inventarioDocs] = await transaction.getAll(origenBien, ...padres.values());
     if (inventarioDocs.some(doc => !doc.exists)) {
@@ -347,11 +361,14 @@ export const saveInventarioBien = https.onCall(async (data, context) => {
     assertManageInventory(access, parentMap.get(destino.path)!);
 
     const destinoDoc = mover ? await transaction.get(destinoBien) : origenDoc;
+    if (imagePlan && String((origenDoc.exists ? origenDoc : destinoDoc).get("imagenesVersion") ?? "") !== imagePlan.versionAnterior) {
+      throw new https.HttpsError("failed-precondition", "Las imágenes cambiaron durante el guardado. Vuelve a abrir la ficha.");
+    }
     const lecturaRef = escaneo ? db.collection("inventarioLecturas").doc(escaneo.solicitudId) : null;
     const lectura = lecturaRef ? await transaction.get(lecturaRef) : null;
     if (lectura?.exists) {
       if (lectura.get("usuarioId") !== access.uid || lectura.get("codigo") !== bien.codigoInterno || lectura.get("destino") !== destino.path || lectura.get("campaniaId") !== escaneo!.campaniaId) throw new https.HttpsError("already-exists", "La solicitud ya fue utilizada.");
-      return;
+      return false;
     }
     const sesion = escaneo ? await transaction.get(sessionRef(db)) : null;
     if (escaneo && (!sesion?.get("activa") || sesion.get("campaniaId") !== escaneo.campaniaId)) throw new https.HttpsError("failed-precondition", "El inventario está pausado o cambió. Vuelve a abrir el escáner.");
@@ -365,7 +382,8 @@ export const saveInventarioBien = https.onCall(async (data, context) => {
     if ((!editar || mover) && destinoDoc.exists) {
       // A repeated create or move after the response was lost is safe.
       if ((!editar || !origenDoc.exists) && Object.entries(bien).every(([key, value]) => destinoDoc.get(key) === value)) {
-        return;
+        if (imagePlan && destinoDoc.get("imagenesVersion") !== imagePlan.version) throw new https.HttpsError("already-exists", "El bien ya existe con otras imágenes.");
+        return false;
       }
       throw new https.HttpsError("already-exists", "El bien ya existe en el inventario de destino.");
     }
@@ -375,19 +393,26 @@ export const saveInventarioBien = https.onCall(async (data, context) => {
     if (registry) transaction.set(registry, { actualizadoEn });
     const clave = origenDoc.exists ? bienClave(origenDoc) : destinoBien.path;
     const verificacion = escaneo ? { inventarioCampaniaId: escaneo.campaniaId, verificadoEn: actualizadoEn, verificadoPor: access.uid } : {};
+    const imagenes = imagePlan ? { imagenes: imagePlan.imagenes, imagenesCount: imagePlan.imagenes.length, imagenesVersion: imagePlan.version, miniatura: "" }
+      : editar ? { miniatura: origenDoc.get("miniatura") ?? "" } : {};
     if (editar && !mover) {
-      transaction.update(origenBien, { ...bien, actualizadoEn });
+      transaction.update(origenBien, { ...bien, ...imagenes, actualizadoEn });
       transaction.update(inventario, { actualizadoEn });
-      return;
+      return true;
     }
-    transaction.create(destinoBien, { ...(editar ? origenDoc.data() : {}), ...bien, ...verificacion, trazabilidadId: clave, creadoEn: origenDoc.get("creadoEn") ?? actualizadoEn, actualizadoEn });
+    transaction.create(destinoBien, { ...(editar ? origenDoc.data() : {}), ...bien, ...imagenes, ...verificacion, trazabilidadId: clave, creadoEn: origenDoc.get("creadoEn") ?? actualizadoEn, actualizadoEn });
     recordTransfer(db, transaction, access, [{ clave, id, codigoInterno: codigo, denominacion: String(bien.denominacion) }],
       editar ? parentMap.get(inventario.path)! : null, parentMap.get(destino.path)!, editar ? "reasignacion" : "alta", escaneo?.campaniaId ?? null);
     if (lecturaRef) transaction.create(lecturaRef, { usuarioId: access.uid, codigo, destino: destino.path, campaniaId: escaneo!.campaniaId, fecha: actualizadoEn });
     if (editar) transaction.delete(origenBien);
     transaction.update(inventario, { actualizadoEn });
     if (mover) transaction.update(destino, { actualizadoEn });
+    return true;
   });
+  if (imagePlan && imagesApplied) {
+    const currentPaths = new Set(imagePlan.imagenes.flatMap(f => [f.ruta, f.miniaturaRuta]));
+    await deleteInventarioImageFiles(imagePlan.anteriores.filter(f => !currentPaths.has(f.ruta)));
+  }
   return { id, inventarioId: destino.id, tipoInventario: tipoDestino };
 });
 
@@ -401,15 +426,17 @@ export const deleteInventarioBien = https.onCall(async (data, context) => {
   const id = readId(data?.id);
   const inventario = db.collection(collections[tipo]).doc(readId(data?.inventarioId));
   const bien = inventario.collection("bienes").doc(id);
-  await db.runTransaction(async transaction => {
+  const imagenes = await db.runTransaction(async transaction => {
     const [inventarioDoc, bienDoc] = await transaction.getAll(inventario, bien);
     if (!inventarioDoc.exists) throw new https.HttpsError("not-found", "El inventario ya no existe.");
     // Retrying after a lost response must not affect a different inventory.
-    if (!bienDoc.exists) return;
+    if (!bienDoc.exists) return [];
     recordTransfer(db, transaction, access, [transferItem(bienDoc)], inventarioDoc, null, "eliminacion");
     transaction.delete(bien);
     transaction.update(inventario, { actualizadoEn: FieldValue.serverTimestamp() });
+    return (bienDoc.get("imagenes") ?? []) as ImagenBien[];
   });
+  await deleteInventarioImageFiles(imagenes);
   return { id };
 });
 

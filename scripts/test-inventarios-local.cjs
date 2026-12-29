@@ -14,7 +14,7 @@ process.env.FIREBASE_CONFIG = JSON.stringify({ projectId });
 req('firebase-admin/app').initializeApp({ projectId });
 const { getFirestore, Timestamp } = req('firebase-admin/firestore');
 const db = getFirestore();
-const api = { ...require('../functions/lib/modules/inventarios/handlers.js'), ...require('../functions/lib/modules/inventarios/sesion.js') };
+const api = { ...require('../functions/lib/modules/inventarios/handlers.js'), ...require('../functions/lib/modules/inventarios/sesion.js'), ...require('../functions/lib/modules/inventarios/imagenes.js') };
 const context = { auth: { uid: 'inventory-test', token: { level: 600, roleId: 600 } } };
 const run = (name, input, auth = context) => api[name].run(input, auth);
 const refs = [];

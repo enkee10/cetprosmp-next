@@ -61,15 +61,40 @@ const root = path.resolve(__dirname, '..');
       OscillatorNode.prototype.start = function (...args) { window.beeps++; return originalStart.apply(this,args); };
       window.created = [];
       window.editsOpened = []; window.edited = [];
+      window.torchSupported = true; window.torchAttempts = [];
       const canvas = document.createElement('canvas'); canvas.width = 1280; canvas.height = 720;
       const context = canvas.getContext('2d');
       window.setCameraCode = code => {
-        context.fillStyle = '#fff'; context.fillRect(0, 0, 1280, 720);
-        if (code) { const barcode = document.createElement('canvas'); window.drawBarcode(barcode, code); context.drawImage(barcode, 400, 560); }
+        context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height);
+        if (code) {
+          const barcode = document.createElement('canvas'); window.drawBarcode(barcode, code);
+          context.drawImage(barcode, (canvas.width - barcode.width) / 2, canvas.height > canvas.width ? (canvas.height - barcode.height) / 2 : 560);
+        }
+      };
+      window.setPortraitCamera = () => {
+        canvas.width = 720; canvas.height = 1280;
+        window.setCameraCode(null);
       };
       window.setCameraCode(null);
-      Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { configurable: true, value: async () => {
-        const stream = canvas.captureStream(15); window.cameraStream = stream; return stream;
+      Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { configurable: true, value: async ({ video }) => {
+        const stream = canvas.captureStream(15);
+        const track = stream.getVideoTracks()[0], support = window.torchSupported;
+        const capabilities = track.getCapabilities.bind(track), settings = track.getSettings.bind(track);
+        const initialConstraints = { ...video, advanced: [{ frameRate: { min: 10 } }] };
+        let torchOn = false;
+        Object.defineProperties(track, {
+          getCapabilities: { value: () => ({ ...capabilities(), ...(support ? { torch: [false, true] } : {}) }) },
+          getConstraints: { value: () => initialConstraints },
+          getSettings: { value: () => ({ ...settings(), ...(support ? { torch: torchOn } : {}) }) },
+          applyConstraints: { value: async constraints => {
+            if (track.readyState !== 'live') throw new DOMException('Track already stopped', 'InvalidStateError');
+            window.torchAttempts.push(constraints);
+            if (window.rejectTorch) { window.rejectTorch = false; throw Error('Torch rejected'); }
+            torchOn = constraints.advanced.at(-1).torch;
+          } },
+        });
+        window.cameraStream = stream;
+        return stream;
       } });
       window.cameraTick = setInterval(() => { context.fillRect(0, 0, 1, 1); }, 60);
       window.openScanner();
@@ -79,6 +104,23 @@ const root = path.resolve(__dirname, '..');
     const scanner = page.getByRole('dialog');
     const scanLine = page.getByLabel('L\u00ednea de lectura autom\u00e1tica', { exact: true });
     await scanLine.waitFor();
+    const torch = scanner.getByRole('button', { name: 'Linterna', exact: true });
+    assert.equal(await torch.getAttribute('aria-pressed'), 'false');
+    await torch.click();
+    assert.equal(await torch.getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(await page.evaluate(() => window.torchAttempts.at(-1)), {
+      facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 },
+      advanced: [{ frameRate: { min: 10 } }, { torch: true }],
+    }, 'Using the torch preserves camera constraints');
+    await torch.click();
+    assert.equal(await torch.getAttribute('aria-pressed'), 'false');
+    await page.evaluate(() => { window.rejectTorch = true; });
+    await torch.click();
+    await scanner.getByText('No se pudo cambiar la linterna. Vuelve a intentarlo.').waitFor();
+    assert.equal(await torch.getAttribute('aria-pressed'), 'false');
+    await scanLine.waitFor();
+    await torch.click();
+    assert.equal(await torch.getAttribute('aria-pressed'), 'true');
     assert.equal(await page.getByRole('button', { name: 'Registrar lectura', exact: true }).count(), 0);
     assert.equal(await scanner.getByRole('textbox').count(), 0);
     const initialBounds = await scanner.boundingBox(); assert(Math.abs(initialBounds.width - 560) < 1, 'The small shared modal is used');
@@ -122,9 +164,38 @@ const root = path.resolve(__dirname, '..');
     await editForm.getByRole('textbox', { name: 'Descripci\u00f3n', exact: true }).fill('Bien editado desde el lector');
     await editForm.getByRole('button', { name: 'Guardar bien', exact: true }).click();
     await editForm.waitFor({ state: 'hidden' }); await scanLine.waitFor();
+    assert.equal(await torch.getAttribute('aria-pressed'), 'false', 'A reopened camera starts with the torch off');
     assert.deepEqual(await page.evaluate(() => window.edited.map(row=>({id:row.id,editar:row.editar,codigo:row.bien.codigoInterno,descripcion:row.bien.denominacion}))),
       [{id:'bien-207499',editar:true,codigo:'207499',descripcion:'Bien editado desde el lector'}]);
     await page.setViewportSize({ width: 390, height: 850 });
+    const preview = page.getByLabel('Cámara para escanear códigos de barras', { exact: true });
+    const cameraLayout = () => preview.evaluate(video => {
+      const rect = video.getBoundingClientRect(), frame = video.parentElement.getBoundingClientRect();
+      return {
+        width: rect.width, height: rect.height, frameWidth: frame.width, frameHeight: frame.height,
+        leftCrop: frame.left - rect.left, rightCrop: rect.right - frame.right,
+        topCrop: frame.top - rect.top, bottomCrop: rect.bottom - frame.bottom,
+      };
+    });
+    const landscape = await cameraLayout();
+    assert(Math.abs(landscape.width - landscape.frameWidth) < 1 && Math.abs(landscape.height - landscape.frameHeight) < 1);
+    assert(Math.abs(landscape.width / landscape.height - 1280 / 720) < 0.01, 'The landscape feed fits by width on mobile');
+    await page.evaluate(() => window.setPortraitCamera());
+    await page.waitForFunction(() => document.querySelector('video')?.videoHeight === 1280);
+    const portrait = await cameraLayout();
+    assert(portrait.frameWidth > 320 && Math.abs(portrait.leftCrop) < 1 && Math.abs(portrait.rightCrop) < 1, 'The portrait feed uses the available width and shows both edges');
+    assert(Math.abs(portrait.width / portrait.height - 720 / 1280) < 0.01, 'The portrait image keeps its proportions');
+    assert(portrait.topCrop > 0 && Math.abs(portrait.topCrop - portrait.bottomCrop) < 1, 'Only the top and bottom of a tall feed are cropped, equally');
+    assert(portrait.frameHeight <= 850 * 0.45 + 1, 'The preview height leaves space for controls on mobile');
+    const touch = await page.context().newCDPSession(page);
+    await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+    await page.setViewportSize({ width: 850, height: 390 });
+    const rotatedPhone = await cameraLayout();
+    assert(Math.abs(rotatedPhone.width / rotatedPhone.height - 720 / 1280) < 0.01 && rotatedPhone.topCrop > 0,
+      'The camera still fits by width when a touch device is rotated');
+    await page.setViewportSize({ width: 390, height: 850 });
+    await touch.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await touch.detach();
     await page.evaluate(() => window.setCameraCode('207001'));
     await page.waitForFunction(() => window.scans.includes('207001'));
     await latest.getByText('\u00daltima lectura: 207001', { exact: true }).waitFor();
@@ -135,9 +206,10 @@ const root = path.resolve(__dirname, '..');
     await page.getByText('Lectura en pausa.', { exact: true }).waitFor();
     assert.equal(await scanLine.count(), 0, 'A paused inventory does not show the reading animation');
     await page.waitForFunction(() => window.cameraStream.getTracks().every(track => track.readyState === 'ended'));
-    await page.evaluate(() => { window.setCameraCode('207002'); window.setScannerActive(true); });
+    await page.evaluate(() => { window.torchSupported = false; window.setCameraCode('207002'); window.setScannerActive(true); });
     await page.waitForFunction(() => window.scans.includes('207002'));
     await scanLine.waitFor();
+    assert.equal(await torch.count(), 0, 'A camera without a torch still scans normally');
     await page.evaluate(() => window.setCameraCode('209991'));
     const form = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Registrar bien', exact: true }) });
     await form.waitFor();
@@ -170,6 +242,6 @@ const root = path.resolve(__dirname, '..');
     assert.equal(await page.evaluate(() => window.maxInFlight), 1, 'Closing the camera leaves the sequential worker running');
     assert.deepEqual(errors, []);
     await page.evaluate(() => clearInterval(window.cameraTick));
-    console.log('Inventario, lector real en Chrome: captura continua, pitido, cola ordenada, editar solo el ultimo codigo y sustituirlo por la lectura siguiente, formulario compartido, alta automatica y cierre sin perder pendientes: correctos.');
+    console.log('Escáner en Chrome: linterna compatible, errores recuperables, escaneo continuo, cola de lecturas y edición: correctos.');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -15,11 +15,13 @@ import {
   generarEtiquetasInventario,
 } from '@/lib/inventarioEtiquetas';
 
+const margenVerticalInicialCm = Number(((getA4PageSizeMm('portrait').height - 7 * etiquetaAltoMm) / 20).toFixed(3));
+
 export default function EtiquetasPreview({ year }: { year: number }) {
   const { user, loading: authLoading } = useAuth();
   const { can, loading: permissionLoading } = useIntranetPermissions();
   const [orientation, setOrientation] = useState<PrintOrientation>('portrait');
-  const [margins, setMargins] = useState<PrintMarginsCm>({ top: 0.88, bottom: 0.88, left: 0.5, right: 0.5 });
+  const [margins, setMargins] = useState<PrintMarginsCm>({ top: margenVerticalInicialCm, bottom: margenVerticalInicialCm, left: 0.5, right: 0.5 });
   const [showOverflow, setShowOverflow] = useState(false);
   const etiquetas = useMemo(() => {
     const codigos = generarEtiquetasInventario();

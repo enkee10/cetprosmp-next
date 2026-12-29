@@ -69,6 +69,7 @@ export const scanInventarioBien = https.onCall(async (data, context) => {
     if (bienes.length !== 1) throw new https.HttpsError("failed-precondition", "Hay más de un bien con este código. Corrige el código duplicado antes de escanear.");
     const bien = bienes[0], origen = await tx.get(bien.ref.parent.parent!);
     if (!origen.exists) throw new https.HttpsError("failed-precondition", "El inventario de origen ya no existe.");
+    assertManageInventory(access, origen);
     const mover = origen.ref.path !== destino.path;
     const destinoBien = destino.collection("bienes").doc(bien.id);
     const colision = mover ? await tx.get(destinoBien) : null;

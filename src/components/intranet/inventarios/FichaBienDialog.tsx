@@ -8,6 +8,7 @@ import {
 import CloseIcon from '@mui/icons-material/Close';
 import Modal1 from '@/components/Modal1';
 import { prepararImagenBien, type ImagenBienPendiente } from '@/lib/inventarioImagenes';
+import type { BorradorBien, CampoBorradorBien } from '@/lib/inventarioVista';
 import { useInventarioImagenes } from '@/hooks/useInventarioImagenes';
 import ImagenBienModal from './ImagenBienModal';
 import {
@@ -32,13 +33,15 @@ type Props = {
   soloLectura: boolean;
   codigoInicial?: string;
   registroId?: string;
+  borradorInicial?: BorradorBien;
+  onCambiarCampo?: (campo: CampoBorradorBien, valor: string) => void;
   onClose: () => void;
   onSave: (id: string, ficha: FichaBien, asignacion: InventoryKey, imagenes?: CambiosImagenesBien) => Promise<void>;
 };
 
-export default function FichaBienDialog({ asignaciones, asignacionInicial, bien, soloLectura, codigoInicial = '', registroId, onClose, onSave }: Props) {
+export default function FichaBienDialog({ asignaciones, asignacionInicial, bien, soloLectura, codigoInicial = '', registroId, borradorInicial, onCambiarCampo, onClose, onSave }: Props) {
   const [id] = useState(() => bien?.id ?? registroId ?? crypto.randomUUID());
-  const [ficha, setFicha] = useState<FichaBien>(() => bien ?? { ...fichaVacia, codigoInterno: codigoInicial });
+  const [ficha, setFicha] = useState<FichaBien>(() => ({ ...(bien ?? { ...fichaVacia, codigoInterno: codigoInicial }), ...borradorInicial }));
   const [asignacion, setAsignacion] = useState(() => asignaciones.find(option =>
     option.tipo === asignacionInicial.tipo && option.inventarioId === asignacionInicial.inventarioId) ?? null);
   const [guardando, setGuardando] = useState(false);
@@ -53,10 +56,12 @@ export default function FichaBienDialog({ asignaciones, asignacionInicial, bien,
   }, [imagenesGuardadas]);
   const [error, setError] = useState('');
   const disabled = soloLectura || guardando;
+  const agregarImagenDeshabilitado = disabled || preparandoImagen || cargandoImagenes || Boolean(errorImagenes) || imagenes.length >= 3;
   const close = () => { if (!guardando) onClose(); };
 
-  function change<K extends keyof FichaBien>(field: K, value: FichaBien[K]) {
+  function change<K extends CampoBorradorBien>(field: K, value: NonNullable<FichaBien[K]>) {
     setFicha(previous => ({ ...previous, [field]: value }));
+    onCambiarCampo?.(field, value);
   }
 
   function cambiarImagenes(fotos: ImagenBienPendiente[]) {
@@ -121,11 +126,19 @@ export default function FichaBienDialog({ asignaciones, asignacionInicial, bien,
               </Stack>)}
               {!imagenes.length && !cargandoImagenes && <Avatar variant="rounded" sx={{ width: 88, height: 88, bgcolor: 'action.hover', color: 'text.secondary' }}><AddPhotoAlternateOutlinedIcon /></Avatar>}
             </Stack>
-            {!soloLectura && <Button component="label" variant="outlined" size="small" sx={{ alignSelf: 'flex-start' }} disabled={disabled || preparandoImagen || cargandoImagenes || Boolean(errorImagenes) || imagenes.length >= 3}>
-              {preparandoImagen ? 'Preparando imágenes…' : 'Agregar imágenes'}
-              <Box component="input" type="file" multiple accept="image/*" aria-label="Imágenes del bien" disabled={disabled || preparandoImagen || cargandoImagenes || imagenes.length >= 3}
-                sx={{ position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden' }} onChange={event => {
-                  const files = Array.from(event.currentTarget.files ?? []); event.currentTarget.value = ''; if (files.length) void loadImages(files);
+            {!soloLectura && <Button component="label" variant="outlined" size="small" sx={{ alignSelf: 'flex-start' }}
+              disabled={agregarImagenDeshabilitado}>
+              {preparandoImagen ? 'Preparando imágenes…' : 'Agregar imagen'}
+              <Box component="input" type="file" multiple accept="image/*" aria-label="Imágenes del bien" disabled={agregarImagenDeshabilitado}
+                sx={{ position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden' }}
+                onClick={event => {
+                  // En Android, el filtro de fotos puede abrir solo la galería del navegador.
+                  if (/Android/i.test(navigator.userAgent)) event.currentTarget.removeAttribute('accept');
+                }}
+                onChange={event => {
+                  const files = Array.from(event.currentTarget.files ?? []);
+                  event.currentTarget.value = '';
+                  if (files.length) void loadImages(files);
                 }} />
             </Button>}
           </Stack>
@@ -174,6 +187,7 @@ export default function FichaBienDialog({ asignaciones, asignacionInicial, bien,
           )}
         </Stack>
       </Box>
-    </Modal1>{imagenAbierta && <ImagenBienModal imagen={imagenAbierta} descripcion={ficha.denominacion} onClose={() => setImagenAbierta(null)} />}</>
+    </Modal1>
+    {imagenAbierta && <ImagenBienModal imagen={imagenAbierta} descripcion={ficha.denominacion} onClose={() => setImagenAbierta(null)} />}</>
   );
 }

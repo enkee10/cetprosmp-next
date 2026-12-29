@@ -3,6 +3,24 @@ import { BarcodeFormat, BinaryBitmap, ChecksumException, DecodeHintType, FormatE
 
 export const isExpectedBarcodeError = (error: unknown) => error instanceof NotFoundException || error instanceof ChecksumException || error instanceof FormatException;
 
+export function getCameraTorch(track: MediaStreamTrack | undefined) {
+  if (!track || typeof track.getCapabilities !== 'function' || typeof track.applyConstraints !== 'function') return undefined;
+  try {
+    const { torch } = track.getCapabilities() as MediaTrackCapabilities & { torch?: boolean | boolean[] };
+    if (torch !== true && !(Array.isArray(torch) && torch.includes(true) && torch.includes(false))) return undefined;
+  } catch {
+    return undefined;
+  }
+
+  const cameraConstraints = track.getConstraints();
+  return async (on: boolean) => {
+    const light: MediaTrackConstraintSet & { torch: boolean } = { torch: on };
+    await track.applyConstraints({ ...cameraConstraints, advanced: [...(cameraConstraints.advanced ?? []), light] });
+    const { torch } = track.getSettings() as MediaTrackSettings & { torch?: boolean };
+    if (typeof torch === 'boolean' && torch !== on) throw new Error('La cámara no cambió el estado de la linterna.');
+  };
+}
+
 export class InventarioBarcodeReader extends BrowserMultiFormatOneDReader {
   constructor() {
     super(new Map<DecodeHintType, unknown>([

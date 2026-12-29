@@ -24,6 +24,7 @@ import { useIntranetPermissions } from '@/hooks/useIntranetPermissions';
 import { useAuth } from '@/context/AuthContext';
 import { useInventarioLecturas } from '@/hooks/useInventarioLecturas';
 import { prepararSonidoLectura } from '@/lib/inventarioLecturas';
+import { guardarVistaInventario, leerVistaInventario, vistaInventarioVacia, type EscaneoAbierto, type VistaInventario } from '@/lib/inventarioVista';
 import { deleteBien, deleteInventario, listBienes, listBienesGeneral, listCatalogo, listPersonal, saveBien, quitarBien } from '@/lib/inventariosApi';
 import { useInventarioSesion } from '@/hooks/useInventarioSesion';
 import { useInventarioImagenes } from '@/hooks/useInventarioImagenes';
@@ -229,7 +230,14 @@ function Inventario({ inventario, catalogo }: {
   const { sesion, error: sessionError, reload: reloadSesion } = useInventarioSesion();
   const { user } = useAuth();
   const cola = useInventarioLecturas(user?.uid, sesion, () => cambiarPagina([null]));
-  const [scanner, setScanner] = useState<{ destino: InventoryKey & { label: string }; campaniaId: string; jobId?: string } | null>(null);
+  const uidVista = inventario ? undefined : user?.uid;
+  const [vista, setVista] = useState(() => uidVista ? leerVistaInventario(uidVista) : vistaInventarioVacia);
+  const vistaActual = useRef(vista);
+  function guardarVista(siguiente: VistaInventario) {
+    vistaActual.current = siguiente;
+    setVista(siguiente);
+    if (uidVista) guardarVistaInventario(uidVista, siguiente);
+  }
   const [historial, setHistorial] = useState<BienInstitucional | null>(null);
   const puedeAsignar = (key: InventoryKey) => !catalogo.acceso || catalogo.acceso.general || catalogo.acceso.inventarios.some(item => item.tipo === key.tipo && item.inventarioId === key.inventarioId);
   const puedeEditarBien = (bien: BienInstitucional) => can('inventarios', 'edit') && puedeAsignar({ tipo: bien.tipoInventario, inventarioId: bien.inventarioId });
@@ -251,7 +259,6 @@ function Inventario({ inventario, catalogo }: {
   const [ficha, setFicha] = useState<{ bien: BienInstitucional | null } | null>(null);
   const [menu, setMenu] = useState<{ anchor: HTMLElement; bien: BienInstitucional } | null>(null);
   const [eliminando, setEliminando] = useState(false);
-  const [filtro, setFiltro] = useState<(InventoryKey & { label: string }) | null>(null);
   const page = cursores.length - 1;
   const cursor = cursores[page];
   const individual = Boolean(inventario);
@@ -266,6 +273,17 @@ function Inventario({ inventario, catalogo }: {
     ...catalogo.comunes.map(row => ({ tipo: 'comun' as const, inventarioId: row.id, label: row.nombre })),
     ...catalogo.docentes.map(row => ({ tipo: 'docente' as const, inventarioId: row.id, label: row.nombre })),
   ], [catalogo]);
+  const opcionGuardada = (key: InventoryKey | null) => key && opciones.find(option =>
+    option.tipo === key.tipo && option.inventarioId === key.inventarioId);
+  const filtro = opcionGuardada(vista.filtro) ?? null;
+  const escaneo = vista.escaneo;
+  const destinoEscaneo = escaneo && sesion?.id === escaneo.campaniaId && can('inventarios', 'edit') && puedeAsignar(escaneo.destino)
+    ? opcionGuardada(escaneo.destino) : null;
+
+  function abrirScanner(escaneo: EscaneoAbierto) {
+    prepararSonidoLectura();
+    guardarVista({ filtro: vistaActual.current.filtro, escaneo });
+  }
 
   useEffect(() => {
     const table = tableRef.current;
@@ -427,7 +445,7 @@ function Inventario({ inventario, catalogo }: {
   const titulo = item ? `Bienes · ${item.nombre}${ambiente ? ` (${ambiente.codigo})` : ''}` : 'Bienes';
   const scanButton = <IconButton type="button" color="primary" aria-label="Escanear código de barras" title={!sesion?.activa ? 'El inventario está pausado' : !filtro ? 'Selecciona un ambiente o docente' : 'Escanear código de barras'}
     disabled={!sesion?.activa || !filtro || !puedeAsignar(filtro) || !can('inventarios', 'edit') || eliminando}
-    onClick={() => { if (filtro && sesion?.activa) { prepararSonidoLectura(); setScanner({ destino: filtro, campaniaId: sesion.id }); } }}
+    onClick={() => { if (filtro && sesion?.activa) abrirScanner({ destino: filtro, campaniaId: sesion.id }); }}
     sx={{
       flexShrink: 0, width: 40, height: 40, borderRadius: 1, border: 1, borderColor: 'divider',
       bgcolor: 'background.paper', boxShadow: 1,
@@ -460,7 +478,7 @@ function Inventario({ inventario, catalogo }: {
             getOptionKey={option => `${option.tipo}:${option.inventarioId}`}
             isOptionEqualToValue={(a, b) => a.tipo === b.tipo && a.inventarioId === b.inventarioId}
             onChange={(_, value) => {
-              setFiltro(value);
+              guardarVista({ filtro: value, escaneo: null });
               setPagina(null); setRowCount(0); cambiarPagina([null]);
             }}
             sx={{ width: { xs: '100%', sm: 470 }, maxWidth: { xs: '100%', sm: 'calc(100% - 52px)' }, minWidth: 0 }}
@@ -537,8 +555,20 @@ function Inventario({ inventario, catalogo }: {
             if (menu) void eliminar(menu.bien);
           }}>Eliminar</MenuItem>
         </Menu>
-        {!scanner && <InventarioLecturas cola={cola} sesion={sesion} onComplete={job => { prepararSonidoLectura(); setScanner({ destino: job.destino, campaniaId: job.campaniaId, jobId: job.id }); }} />}
-        {scanner && sesion && <InventarioScanner destino={scanner.destino} cola={cola} jobId={scanner.jobId} sesion={{ ...sesion, id: scanner.campaniaId, activa: sesion.activa && sesion.id === scanner.campaniaId }} onClose={() => setScanner(null)} />}
+        {!destinoEscaneo && <InventarioLecturas cola={cola} sesion={sesion} onComplete={job => {
+          if (can('inventarios', 'edit') && opcionGuardada(job.destino) && puedeAsignar(job.destino)) {
+            abrirScanner({ destino: job.destino, campaniaId: job.campaniaId, jobId: job.id });
+          }
+        }} />}
+        {destinoEscaneo && sesion && escaneo && <InventarioScanner
+          key={`${escaneo.campaniaId}:${destinoEscaneo.tipo}:${destinoEscaneo.inventarioId}:${escaneo.jobId ?? ''}`}
+          destino={destinoEscaneo} cola={cola} jobId={escaneo.jobId} sesion={sesion} puedeAsignar={puedeAsignar}
+          fichaGuardada={vista.ficha} omitidasGuardadas={vista.omitidas}
+          onFichaChange={(ficha, omitidas) => {
+            const actual = vistaActual.current;
+            if (actual.escaneo === escaneo) guardarVista({ ...actual, ficha, omitidas });
+          }}
+          onClose={() => guardarVista({ filtro: vistaActual.current.filtro, escaneo: null })} />}
         {historial && <TransferenciasBien bien={historial} onClose={() => setHistorial(null)} />}
         {imagenAbierta && <ImagenBienModal imagen={imagenAbierta.imagen} descripcion={imagenAbierta.descripcion} onClose={() => setImagenAbierta(null)} />}
         {ficha && (
@@ -561,8 +591,11 @@ export default function InventariosClient({ bienesInstitucion = false, comunes =
   const tipo = comunes ? 'comun' : params.get('tipo') === 'docente' ? 'docente' : 'ambiente';
   const seleccionado = params.get('inventario');
   const { can, loading } = useIntranetPermissions();
+  const { user } = useAuth();
+  const uid = user?.uid;
   const puedeVer = can('inventarios', 'view');
-  const [catalogo, setCatalogo] = useState<CatalogoInventario | null>(null);
+  const [catalogoCargado, setCatalogo] = useState<{ uid: string | undefined; data: CatalogoInventario } | null>(null);
+  const catalogo = catalogoCargado?.uid === uid ? catalogoCargado?.data : undefined;
   const [error, setError] = useState('');
   const [recarga, setRecarga] = useState(0);
 
@@ -571,11 +604,11 @@ export default function InventariosClient({ bienesInstitucion = false, comunes =
     let activo = true;
     setError('');
     listCatalogo().then(
-      ({ data }) => { if (activo) setCatalogo({ ...data, comunes: data.comunes ?? [] }); },
+      ({ data }) => { if (activo) setCatalogo({ uid, data: { ...data, comunes: data.comunes ?? [] } }); },
       e => { if (activo) setError(errorMessage(e, 'No se pudo cargar el catálogo de inventarios.')); },
     );
     return () => { activo = false; };
-  }, [puedeVer, recarga]);
+  }, [puedeVer, recarga, uid]);
 
   const item = (tipo === 'ambiente' ? catalogo?.ambientes : tipo === 'comun' ? catalogo?.comunes : catalogo?.docentes)?.find(row => row.id === seleccionado);
 
@@ -597,7 +630,7 @@ export default function InventariosClient({ bienesInstitucion = false, comunes =
     );
   }
 
-  if (bienesInstitucion) return <Inventario key="bienes-institucion" catalogo={catalogo} />;
+  if (bienesInstitucion) return <Inventario key={`bienes-institucion:${uid ?? ''}`} catalogo={catalogo} />;
   if (catalogo.acceso?.soloBienes) return <IntranetListLayout title="Inventarios" showToolbar={false}><Alert severity="info" action={<Button component={Link} href="/intranet/bienes">Abrir Bienes</Button>}>Administra el inventario desde la vista Bienes.</Alert></IntranetListLayout>;
 
   if (item) {

@@ -5,7 +5,7 @@ export const normalizeRoleId = (role: string | number | null | undefined) => {
 
 export const isDocenteRole = (role: string | number | null | undefined) => {
   const roleId = normalizeRoleId(role);
-  return roleId === 4 || roleId === 10 || roleId === 11;
+  return roleId === 4 || roleId === 10 || roleId === 12;
 };
 
 export const isSuperUserLevel = (level = 0) => level >= 600;

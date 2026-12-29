@@ -4,7 +4,7 @@ export const etiquetaInicio = 207000;
 export const etiquetaCantidad = 500;
 export const etiquetaFin = etiquetaInicio + etiquetaCantidad - 1;
 export const etiquetaAnchoMm = 99;
-export const etiquetaAltoMm = 25.4;
+export const etiquetaAltoMm = 38.1;
 export const etiquetasPorFila = 2;
 export const codigosPorEtiqueta = 2;
 

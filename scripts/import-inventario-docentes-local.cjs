@@ -8,6 +8,7 @@ const req = createRequire(path.resolve(__dirname, '../functions/package.json'));
 const ExcelJS = req('exceljs');
 
 const archivo = 'INVENTARIO PERSONAL DE DOCENTES.xlsx';
+const inventarioRosalina = 'Inventario dela profesora Rosalina';
 const rosa = 'FFF1CEEE';
 const turquesa = 'FFB6DDE8';
 const personalPorNombre = new Map(Object.entries({
@@ -28,12 +29,10 @@ const codigoComparable = text => text.trim().toUpperCase();
 function cellText(cell) {
   const value = cell.value;
   if (value == null) return '';
-  if (typeof value === 'object') {
-    if ('result' in value) return String(value.result ?? '').trim();
-    if (Array.isArray(value.richText)) return value.richText.map(part => part.text ?? '').join('').trim();
-    if (typeof value.text === 'string') return value.text.trim();
-  }
-  return cell.text?.trim() ?? '';
+  if (typeof value !== 'object') return String(value).trim();
+  if ('result' in value) return String(value.result ?? '').trim();
+  if (Array.isArray(value.richText)) return value.richText.map(part => part.text ?? '').join('').trim();
+  return typeof value.text === 'string' ? value.text.trim() : '';
 }
 
 function normalizeState(text) {
@@ -54,7 +53,7 @@ async function readInventory(file) {
   await book.xlsx.load(original);
   const bloques = [], secciones = [];
   for (const [sheetIndex, sheet] of book.worksheets.entries()) {
-    let bloque = null, seccion = '';
+    let bloque = null, seccion = '', columnas = null;
     sheet.eachRow((row, fila) => {
       const descriptionCell = row.getCell(3);
       const description = cellText(descriptionCell).replace(/\s+/g, ' ');
@@ -62,19 +61,31 @@ async function readInventory(file) {
       const color = descriptionCell.fill?.fgColor?.argb;
       if (color === rosa) {
         bloque = { docente: description, hoja: sheet.name, fila, bienes: [] };
-        bloques.push(bloque); seccion = ''; return;
+        bloques.push(bloque); seccion = ''; columnas = null; return;
       }
-      if (cellText(row.getCell(5)) === 'Cantidad' && cellText(row.getCell(6)) === 'Estado') return;
+      if (comparable(description).startsWith('descripcion del bien')) {
+        columnas = {};
+        row.eachCell((cell, column) => {
+          const header = comparable(cellText(cell));
+          if (column > 3 && ['cantidad', 'estado', 'ubicacion', 'observaciones'].includes(header)) columnas[header] = column;
+        });
+        assert(columnas.cantidad && columnas.estado && columnas.ubicacion && columnas.observaciones,
+          `Fila ${fila}: falta un encabezado de inventario.`);
+        return;
+      }
       if (!bloque) throw Error(`Fila ${fila}: no tiene un encabezado de docente rosado.`);
       if (color === turquesa) {
         seccion = description;
         secciones.push({ hoja: sheet.name, fila, docente: bloque.docente, descripcion: seccion });
         return; // Colored sections never become goods, even if they contain a quantity.
       }
+      assert(columnas, `Fila ${fila}: faltan los encabezados del bloque de ${bloque.docente}.`);
       const codigoSaa = cellText(row.getCell(1));
-      const cantidad = cellText(row.getCell(5));
-      const observacion = [seccion, cellText(row.getCell(8))].filter(Boolean).join('\n');
-      const estadoOriginal = cellText(row.getCell(6));
+      const cantidad = cellText(row.getCell(columnas.cantidad));
+      const ubicacion = cellText(row.getCell(columnas.ubicacion));
+      const observacion = [seccion, cellText(row.getCell(columnas.observaciones)), ubicacion && `Ubicación: ${ubicacion}`]
+        .filter(Boolean).join('\n');
+      const estadoOriginal = cellText(row.getCell(columnas.estado));
       const bien = {
         miniatura: '', codigoPatrimonial: '', codigoInterno: '', codigoSaa, cantidad,
         denominacion: description, marca: '', modelo: '', tipo: '', color: '', serie: '',
@@ -140,7 +151,7 @@ async function main(file, aplicar) {
     const imported = existentes.docs.filter(doc => doc.get('importacion.archivo') === archivo);
     const ajustes = assignUniqueSaa(parsed.bloques, existentes.docs.filter(doc => doc.get('importacion.archivo') !== archivo).map(doc => doc.get('codigoSaa')));
     const shared = catalogo.comunes.filter(item => item.personalIds.length === 2 && item.personalIds.includes(12) && item.personalIds.includes(34));
-    const rosalina = catalogo.comunes.filter(item => comparable(item.nombre) === 'bienes - profesora rosalina cadillo');
+    const rosalina = catalogo.comunes.filter(item => [comparable(inventarioRosalina), 'bienes - profesora rosalina cadillo'].includes(comparable(item.nombre)));
     assert.equal(shared.length, 1, 'Debe existir un único común de Doris e Isaias.');
     assert.equal(rosalina.length, 1, 'Debe existir el común de tránsito de Rosalina.');
     const plan = [];
@@ -236,5 +247,5 @@ async function main(file, aplicar) {
   } finally { await db.terminate(); }
 }
 
-module.exports = { readInventory, normalizeState, assignUniqueSaa };
+module.exports = { readInventory, normalizeState, assignUniqueSaa, inventarioRosalina };
 if (require.main === module) main(process.argv[2], process.argv.includes('--apply')).catch(error => { console.error(error.stack); process.exitCode = 1; });

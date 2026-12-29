@@ -11,27 +11,37 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-# Resolve JAVA_HOME from user env or latest local JDK under ~/.jdks
-$javaHome = [Environment]::GetEnvironmentVariable('JAVA_HOME', 'User')
-if (-not $javaHome -or -not (Test-Path (Join-Path $javaHome 'bin\\java.exe'))) {
-  $jdksRoot = Join-Path $env:USERPROFILE '.jdks'
-  if (Test-Path $jdksRoot) {
-    $javaHome = Get-ChildItem $jdksRoot -Directory |
-      Where-Object { Test-Path (Join-Path $_.FullName 'bin\\java.exe') } |
-      Sort-Object LastWriteTime -Descending |
-      Select-Object -First 1 -ExpandProperty FullName
+# Firebase CLI 16 requires Java 25 for the Java-based emulators.
+$minimumJavaVersion = 25
+$jdksRoot = Join-Path $env:USERPROFILE '.jdks'
+$javaHomes = @($env:JAVA_HOME, [Environment]::GetEnvironmentVariable('JAVA_HOME', 'User'))
+if (Test-Path -LiteralPath $jdksRoot) {
+  $javaHomes += Get-ChildItem -LiteralPath $jdksRoot -Directory |
+    Sort-Object LastWriteTime -Descending |
+    Select-Object -ExpandProperty FullName
+}
+
+$javaHome = $null
+foreach ($candidate in ($javaHomes | Where-Object { $_ } | Select-Object -Unique)) {
+  $releaseFile = Join-Path $candidate 'release'
+  if (-not (Test-Path -LiteralPath $releaseFile) -or -not (Test-Path -LiteralPath (Join-Path $candidate 'bin\java.exe'))) {
+    continue
+  }
+
+  $release = Get-Content -LiteralPath $releaseFile -Raw
+  if ($release -match '(?m)^JAVA_VERSION="(\d+)[."+-]' -and [int]$Matches[1] -ge $minimumJavaVersion) {
+    $javaHome = $candidate
+    break
   }
 }
 
-if (-not $javaHome -or -not (Test-Path (Join-Path $javaHome 'bin\\java.exe'))) {
-  throw 'No se encontro Java. Instala un JDK (por ejemplo en C:\Users\Enrique\.jdks) y reintenta.'
+if (-not $javaHome) {
+  throw "Firebase requiere Java $minimumJavaVersion o superior. Configura JAVA_HOME con un JDK compatible o instalalo en $jdksRoot."
 }
 
 $env:JAVA_HOME = $javaHome
 $javaBin = Join-Path $javaHome 'bin'
-if (-not (($env:Path -split ';') -contains $javaBin)) {
-  $env:Path = "$javaBin;$env:Path"
-}
+$env:Path = "$javaBin;$env:Path"
 
 Write-Host "Usando JAVA_HOME=$env:JAVA_HOME"
 # Kill stale Firebase emulator processes that keep ports locked (especially SQL Connect on 9399).

@@ -20,7 +20,8 @@ const { readInventory, normalizeState, assignUniqueSaa } = require('./import-inv
   for (const seccion of parsed.secciones) assert(!fila(seccion.fila), 'Turquoise rows are never imported as goods');
   assert.equal(fila(595), undefined, 'The ACCESORIOS section has quantity 6, but it is still not a good');
   assert(fila(45).observacion.startsWith('ACCESORIOS DE LAS MAQUINAS BORDADORA INDUSTRIAL COD 01'));
-  assert.equal(fila(67).observacion, 'HERRAMIENTAS\nUso frecuente', 'Sections are combined with the item observation');
+  assert.equal(fila(67).observacion, 'HERRAMIENTAS\nUso frecuente\nUbicación: Uso en clases de práctica',
+    'Sections, observations and locations are kept together');
   assert(!fila(114)?.observacion?.includes('HERRAMIENTAS'), 'Sections reset at the next pink teacher header');
   assert(goods.every(row => row.bien.codigoInterno === '' && row.bien.ambienteId === ''));
   assert(!fila(850), 'An isolated value in the ignored quantity column is not imported');

@@ -2,6 +2,7 @@ import { https } from "firebase-functions/v1";
 import type { DocumentSnapshot, Firestore } from "firebase-admin/firestore";
 import { dataConnect } from "../core/dataConnectCore.js";
 import { isSuperUserContext } from "../core/permissions.js";
+import { TEACHER_COORDINATOR_ROLE_ID, TEACHER_INVENTORY_ROLE_ID, TEACHER_ROLE_ID } from "../core/authCore.js";
 
 export type InventoryAccess = { all: boolean; soloBienes: boolean; personalIds: number[]; uid: string; nombre: string };
 
@@ -18,7 +19,7 @@ export async function inventoryAccess(context: https.CallableContext): Promise<I
   }`, { variables: { uid } });
   const user = data.users[0];
   if (!user || user.blocked) throw new https.HttpsError("permission-denied", "Tu cuenta no está habilitada para realizar inventarios.");
-  return { all: user.rolId !== 4, soloBienes: [4, 6, 10, 11].includes(user.rolId), personalIds: data.personals.map(p => p.id), uid,
+  return { all: user.rolId !== TEACHER_ROLE_ID, soloBienes: [TEACHER_ROLE_ID, 6, TEACHER_COORDINATOR_ROLE_ID, TEACHER_INVENTORY_ROLE_ID].includes(user.rolId), personalIds: data.personals.map(p => p.id), uid,
     nombre: [user.nombre, user.apellidoPaterno, user.apellidoMaterno].filter(Boolean).join(" ") || user.username || uid };
 }
 

@@ -11,15 +11,16 @@ process.env.GCLOUD_PROJECT = projectId;
 req('firebase-admin/app').initializeApp({ projectId });
 const db = req('firebase-admin/firestore').getFirestore();
 const { dataConnect } = require('../functions/lib/modules/core/dataConnectCore.js');
+const { TEACHER_INVENTORY_ROLE_ID, isDocenteRole } = require('../functions/lib/modules/core/authCore.js');
 const originalGraph = dataConnect.executeGraphql.bind(dataConnect);
-const actors = { 'test-inventory-doc': 4, 'test-inventory-inv': 11, 'test-inventory-coord': 6 };
+const actors = { 'test-inventory-doc': 4, 'test-inventory-inv': TEACHER_INVENTORY_ROLE_ID, 'test-inventory-coord': 6 };
 dataConnect.executeGraphql = (query, options) => query.includes('query InventoryActor(') && actors[options.variables.uid]
   ? Promise.resolve({ data: { users: [{ rolId: actors[options.variables.uid], blocked: false, nombre: 'Encargado', apellidoPaterno: 'Prueba' }], personals: [{ id: 5 }] } })
   : originalGraph(query, options);
 const api = { ...require('../functions/lib/modules/inventarios/handlers.js'), ...require('../functions/lib/modules/inventarios/sesion.js'), ...require('../functions/lib/modules/inventarios/imagenes.js') };
 const admin = { auth: { uid: 'test-inventory-admin', token: { level: 600, roleId: 600 } } };
 const docente = { auth: { uid: 'test-inventory-doc', token: { level: 200, roleId: 4 } } };
-const inventarista = { auth: { uid: 'test-inventory-inv', token: { level: 225, roleId: 11 } } };
+const inventarista = { auth: { uid: 'test-inventory-inv', token: { level: 225, roleId: TEACHER_INVENTORY_ROLE_ID } } };
 const coordinador = { auth: { uid: 'test-inventory-coord', token: { level: 400, roleId: 6 } } };
 const run = (name, input, actor = admin) => api[name].run(input, actor);
 const key = id => ({ tipo: 'ambiente', inventarioId: id });
@@ -46,7 +47,9 @@ const good = (codigo, ambienteId) => ({ codigoInterno: codigo, codigoPatrimonial
   assert.equal((await run('setInventarioSesion', firstRequest)).id, session.id);
   const scan = (codigo, destino, actor = docente, request = randomUUID()) => run('scanInventarioBien', { codigo, asignacion: key(destino), campaniaId: session.id, solicitudId: request }, actor);
   const operation = randomUUID();
-  const moved = await scan('206036', 'propio', docente, operation);
+  await assert.rejects(scan('206036', 'propio', docente), e => e.code === 'permission-denied');
+  assert((await db.doc('inventarioAmbientes/origen/bienes/existente').get()).exists);
+  const moved = await scan('206036', 'propio', inventarista, operation);
   assert(moved.encontrado && moved.transferido);
   assert(!(await db.doc('inventarioAmbientes/origen/bienes/existente').get()).exists);
   let saved = await db.doc('inventarioAmbientes/propio/bienes/existente').get();
@@ -60,8 +63,8 @@ const good = (codigo, ambienteId) => ({ codigoInterno: codigo, codigoPatrimonial
   await assert.rejects(run('getInventarioBien', { codigo: '999999' }, docente), e => e.code === 'not-found');
   assert.equal((await run('listInventarioTransferencias', { clave: saved.get('trazabilidadId') }, docente)).transferencias.length, 1,
     'The current owner can consult history even when the original inventory belongs to someone else');
-  await scan('206036', 'propio', docente, operation);
-  await scan('206036', 'propio');
+  await scan('206036', 'propio', inventarista, operation);
+  assert(!(await scan('206036', 'propio')).transferido);
   assert.equal((await db.collection('inventarioTransferencias').get()).size, 1, 'Repeated scans never invent transfers');
   await assert.rejects(scan('206036', 'ajeno'), e => e.code === 'permission-denied');
   await assert.rejects(run('saveInventarioBien', { ...key('ajeno'), id: 'no-permitido', bien: good('207001', 'ajeno'), editar: false }, docente), e => e.code === 'permission-denied');
@@ -156,6 +159,6 @@ const good = (codigo, ambienteId) => ({ codigoInterno: codigo, codigoPatrimonial
   const historyPage2 = await run('listInventarioTransferencias', { clave: historyKey, despuesDe: historyPage1.siguiente });
   assert.equal(historyPage2.transferencias.length, 1); assert.equal(historyPage2.siguiente, null);
   assert.equal(new Set([...historyPage1.transferencias, ...historyPage2.transferencias].map(row => row.id)).size, 51);
-  assert.equal(require('../functions/lib/modules/core/authCore.js').isDocenteRole(11), true);
+  assert.equal(isDocenteRole(TEACHER_INVENTORY_ROLE_ID), true);
   console.log('Inventario por campanias: pausa/reanudacion, reinicio sin perder asignaciones, escaneo atomico, concurrencia, codigos unicos, alta y reintentos, docente restringido, inventarista/coordinador general, retiro a Patio e historial: correctos.');
 })().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => db.terminate());

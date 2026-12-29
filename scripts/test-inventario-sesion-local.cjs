@@ -16,7 +16,7 @@ const actors = { 'test-inventory-doc': 4, 'test-inventory-inv': 11, 'test-invent
 dataConnect.executeGraphql = (query, options) => query.includes('query InventoryActor(') && actors[options.variables.uid]
   ? Promise.resolve({ data: { users: [{ rolId: actors[options.variables.uid], blocked: false, nombre: 'Encargado', apellidoPaterno: 'Prueba' }], personals: [{ id: 5 }] } })
   : originalGraph(query, options);
-const api = { ...require('../functions/lib/modules/inventarios/handlers.js'), ...require('../functions/lib/modules/inventarios/sesion.js') };
+const api = { ...require('../functions/lib/modules/inventarios/handlers.js'), ...require('../functions/lib/modules/inventarios/sesion.js'), ...require('../functions/lib/modules/inventarios/imagenes.js') };
 const admin = { auth: { uid: 'test-inventory-admin', token: { level: 600, roleId: 600 } } };
 const docente = { auth: { uid: 'test-inventory-doc', token: { level: 200, roleId: 4 } } };
 const inventarista = { auth: { uid: 'test-inventory-inv', token: { level: 225, roleId: 11 } } };
@@ -32,6 +32,10 @@ const good = (codigo, ambienteId) => ({ codigoInterno: codigo, codigoPatrimonial
   const batch = db.batch();
   for (const [id, nombre, owners] of [['origen', 'Origen', []], ['propio', 'Propio', [5]], ['ajeno', 'Ajeno', [6]], ['patio', 'Patio Principal', []]]) batch.set(env.doc(id), { nombre, codigo: id, responsables: [], responsablePersonalIds: owners, orden: 1 });
   batch.set(db.doc('inventarioDocentes/personal'), { nombre: 'Personal', personalId: 5 });
+  batch.set(db.doc('inventarioDocentes/otro-docente'), { nombre: 'Otro docente', personalId: 6 });
+  batch.set(db.doc('inventarioComunes/propio'), { nombre: 'Comun propio', personalIds: [5, 6] });
+  batch.set(db.doc('inventarioComunes/ajeno'), { nombre: 'Comun ajeno', personalIds: [6, 7] });
+  batch.set(db.doc('inventarioComunes/transito'), { nombre: 'Transito', personalIds: [] });
   batch.set(env.doc('origen').collection('bienes').doc('existente'), { ...good('206036', 'origen'), cantidad: '3 docenas', importacion: { fila: 50 } });
   await batch.commit();
   assert.equal((await run('getInventarioSesion')).id, '');
@@ -47,12 +51,24 @@ const good = (codigo, ambienteId) => ({ codigoInterno: codigo, codigoPatrimonial
   assert(!(await db.doc('inventarioAmbientes/origen/bienes/existente').get()).exists);
   let saved = await db.doc('inventarioAmbientes/propio/bienes/existente').get();
   assert.equal(saved.get('inventarioCampaniaId'), session.id); assert.equal(saved.get('cantidad'), '3 docenas'); assert.deepEqual(saved.get('importacion'), { fila: 50 });
+  let byCode = await run('getInventarioBien', { codigo: '206036' }, docente);
+  assert.equal(byCode.id, 'existente'); assert.equal(byCode.tipoInventario, 'ambiente'); assert.equal(byCode.inventarioId, 'propio');
+  assert.equal(byCode.codigoInterno, '206036'); assert.equal(byCode.cantidad, '3 docenas');
+  assert(!('imagenes' in byCode) && byCode.miniatura === '', 'The editor loads photos separately after the fields');
+  await assert.rejects(run('getInventarioBien', { codigo: '206036' }, {}), e => e.code === 'unauthenticated');
+  await assert.rejects(run('getInventarioBien', { codigo: '123' }, docente), e => e.code === 'invalid-argument');
+  await assert.rejects(run('getInventarioBien', { codigo: '999999' }, docente), e => e.code === 'not-found');
+  assert.equal((await run('listInventarioTransferencias', { clave: saved.get('trazabilidadId') }, docente)).transferencias.length, 1,
+    'The current owner can consult history even when the original inventory belongs to someone else');
   await scan('206036', 'propio', docente, operation);
   await scan('206036', 'propio');
   assert.equal((await db.collection('inventarioTransferencias').get()).size, 1, 'Repeated scans never invent transfers');
   await assert.rejects(scan('206036', 'ajeno'), e => e.code === 'permission-denied');
   await assert.rejects(run('saveInventarioBien', { ...key('ajeno'), id: 'no-permitido', bien: good('207001', 'ajeno'), editar: false }, docente), e => e.code === 'permission-denied');
   await scan('206036', 'ajeno', inventarista);
+  await assert.rejects(run('getInventarioBien', { codigo: '206036' }, docente), e => e.code === 'permission-denied');
+  byCode = await run('getInventarioBien', { codigo: '206036' }, inventarista);
+  assert.equal(byCode.inventarioId, 'ajeno', 'Opening a good always resolves its current owner after transfer');
   await scan('206036', 'origen', coordinador);
   const missing = await scan('207000', 'propio'); assert.equal(missing.encontrado, false);
   const create = { ...key('propio'), id: 'nuevo', bien: good('207000', 'propio'), editar: false, escaneo: { campaniaId: session.id, solicitudId: randomUUID() } };
@@ -84,6 +100,35 @@ const good = (codigo, ambienteId) => ({ codigoInterno: codigo, codigoPatrimonial
   await assert.rejects(scan('123', 'propio'), e => e.code === 'invalid-argument');
   const catalog = await run('listInventarioCatalogo', null, docente);
   assert.equal(catalog.acceso.general, false); assert(catalog.acceso.inventarios.some(r => r.inventarioId === 'propio')); assert(!catalog.acceso.inventarios.some(r => r.inventarioId === 'ajeno'));
+  assert.deepEqual(catalog.ambientes.map(row => row.id), ['propio']);
+  assert.deepEqual(catalog.docentes.map(row => row.id), ['personal']);
+  assert.deepEqual(catalog.comunes.map(row => row.id), ['propio']);
+  assert((await run('listInventarioCatalogo', null, inventarista)).ambientes.some(row => row.id === 'ajeno'));
+  assert((await run('listInventarioCatalogo', null, coordinador)).docentes.some(row => row.id === 'otro-docente'));
+  await run('saveInventarioBien', { tipo: 'comun', inventarioId: 'propio', id: 'compartido', bien: good('', ''), editar: false });
+  const visible = await run('listInventarioBienes', { general: true }, docente);
+  assert.equal(visible.total, visible.bienes.length);
+  assert(visible.bienes.length > 0 && visible.bienes.every(row => (row.tipoInventario === 'ambiente' && row.inventarioId === 'propio') ||
+    (row.tipoInventario === 'docente' && row.inventarioId === 'personal') || (row.tipoInventario === 'comun' && row.inventarioId === 'propio')));
+  for (const foreign of [key('ajeno'), { tipo: 'docente', inventarioId: 'otro-docente' }, { tipo: 'comun', inventarioId: 'ajeno' }, { tipo: 'comun', inventarioId: 'transito' }]) {
+    for (const extra of [{}, { resumen: true }, { general: true }, { general: true, inventarios: [foreign] }]) {
+      await assert.rejects(run('listInventarioBienes', { ...foreign, ...extra }, docente), e => e.code === 'permission-denied');
+    }
+    await assert.rejects(run('getInventarioImagenes', { bienes: [{ ...foreign, id: 'cualquier-id' }] }, docente), e => e.code === 'permission-denied');
+  }
+  await assert.rejects(run('listInventarioBienes', { general: true, despuesDe: 'inventarioAmbientes/origen/bienes/existente' }, docente), e => e.code === 'invalid-argument');
+  assert.equal((await run('listInventarioBienes', { ...key('propio') }, docente)).total,
+    visible.bienes.filter(row => row.tipoInventario === 'ambiente').length);
+  assert.equal((await run('listInventarioBienes', { tipo: 'comun', inventarioId: 'propio' }, docente)).total, 1);
+  await assert.rejects(run('listInventarioTransferencias', { clave: 'inventarioAmbientes/ajeno/bienes/privado' }, docente), e => e.code === 'permission-denied');
+  assert.deepEqual((await run('listInventarioPersonal', null, docente)).personal.map(row => row.personalId), [5]);
+  const originalActor = actors['test-inventory-doc'];
+  dataConnect.executeGraphql = (query, options) => query.includes('query InventoryActor(') && options.variables.uid === 'sin-personal'
+    ? Promise.resolve({ data: { users: [{ rolId: originalActor, blocked: false }], personals: [] } }) : query.includes('query InventoryActor(') && actors[options.variables.uid]
+      ? Promise.resolve({ data: { users: [{ rolId: actors[options.variables.uid], blocked: false }], personals: [{ id: 5 }] } }) : originalGraph(query, options);
+  const unlinked = { auth: { uid: 'sin-personal', token: docente.auth.token } };
+  assert.deepEqual(await run('listInventarioBienes', { general: true }, unlinked), { bienes: [], siguiente: null, total: 0 });
+  assert.equal((await run('listInventarioCatalogo', null, unlinked)).ambientes.length, 0);
   const person = (await run('listInventarioPersonal')).personal.find(row => row.personalId === 5);
   assert(person, 'The local Personal relation used by these tests must exist');
   await run('createInventarioAmbiente', { inventarioId: 'responsables-prueba', inventario: { nombre: 'Permisos responsables', codigo: 'A95-T95', responsables: [person.nombre], piso: 1 } });

@@ -7,6 +7,7 @@ export {
   listInventarioPersonal,
   createInventarioComun,
   listInventarioBienes,
+  getInventarioBien,
   saveInventarioBien,
   deleteInventarioBien,
   updateInventario,

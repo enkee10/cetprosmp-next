@@ -541,6 +541,7 @@ async function browser() {
     '@/lib/firebase': 'export const functions={};',
     './firebase': 'export const functions={};',
     '@/hooks/useIntranetPermissions': "export const useIntranetPermissions=()=>({can:(_,action)=>!location.search.includes('readonly')||action==='view',loading:false});",
+    '@/context/AuthContext': 'export const useAuth=()=>({user:{uid:"inventory-browser-user"}});',
     'next/navigation': 'export const useSearchParams=()=>new URLSearchParams(location.search);',
     'next/link': "export default function Link({children,...props}){return <a {...props}>{children}</a>;}",
     '@zxing/browser': `export class BrowserMultiFormatOneDReader {async decodeFromConstraints(_constraints,_video,callback){window.__cameraStarts=(window.__cameraStarts||0)+1;window.__emitBarcode=code=>callback({getText:()=>code});return{stop(){window.__cameraStops=(window.__cameraStops||0)+1;}};}}`,

@@ -12,6 +12,7 @@ export const listPersonal = httpsCallable<undefined, { personal?: Array<{
   id: number; nombreCompleto?: string | null; displayName?: string | null; userUsername?: string | null; avatar?: string | null;
 }> }>(functions, 'listPersonal');
 export const listBienes = httpsCallable<InventoryKey & { despuesDe: string | null; incluirTotal?: boolean; pageSize?: number }, BienesPage>(functions, 'listInventarioBienes');
+export const getBienPorCodigo = httpsCallable<{ codigo: string }, BienInstitucional & { inventarioNombre: string }>(functions, 'getInventarioBien');
 export const listBienesGeneral = httpsCallable<Partial<InventoryKey> & { general: true; inventarios?: InventoryKey[]; despuesDe: string | null; incluirTotal?: boolean; pageSize?: number }, BienesPage<BienInstitucional>>(functions, 'listInventarioBienes');
 export const listBienesTransferencia = httpsCallable<InventoryKey & { despuesDe: string | null; resumen: true }, BienesPage<BienTransferencia>>(functions, 'listInventarioBienes');
 export const getImagenesBienes = httpsCallable<{ bienes: BienKey[]; soloPrimera?: boolean }, { imagenes: Record<string, ImagenesBienResult> }>(functions, 'getInventarioImagenes');

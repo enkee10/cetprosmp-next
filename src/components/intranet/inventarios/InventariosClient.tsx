@@ -21,6 +21,9 @@ import IntranetDocumentTitle from '@/components/intranet/IntranetDocumentTitle';
 import AutoDismissAlert from '@/components/intranet/AutoDismissAlert';
 import PersonalAvatar from '@/components/intranet/PersonalAvatar';
 import { useIntranetPermissions } from '@/hooks/useIntranetPermissions';
+import { useAuth } from '@/context/AuthContext';
+import { useInventarioLecturas } from '@/hooks/useInventarioLecturas';
+import { prepararSonidoLectura } from '@/lib/inventarioLecturas';
 import { deleteBien, deleteInventario, listBienes, listBienesGeneral, listCatalogo, listPersonal, saveBien, quitarBien } from '@/lib/inventariosApi';
 import { useInventarioSesion } from '@/hooks/useInventarioSesion';
 import { useInventarioImagenes } from '@/hooks/useInventarioImagenes';
@@ -32,6 +35,7 @@ import FichaBienDialog from './FichaBienDialog';
 import { EditarInventarioDialog, EliminarInventarioDialog, TransferirInventarioDialog } from './InventarioDialogs';
 import Comunes from './Comunes';
 import InventarioScanner from './InventarioScanner';
+import InventarioLecturas from './InventarioLecturas';
 import TransferenciasBien from './TransferenciasBien';
 import ImagenBienModal from './ImagenBienModal';
 
@@ -223,7 +227,9 @@ function Inventario({ inventario, catalogo }: {
 }) {
   const { can } = useIntranetPermissions();
   const { sesion, error: sessionError, reload: reloadSesion } = useInventarioSesion();
-  const [scanner, setScanner] = useState<{ destino: InventoryKey & { label: string }; campaniaId: string } | null>(null);
+  const { user } = useAuth();
+  const cola = useInventarioLecturas(user?.uid, sesion, () => cambiarPagina([null]));
+  const [scanner, setScanner] = useState<{ destino: InventoryKey & { label: string }; campaniaId: string; jobId?: string } | null>(null);
   const [historial, setHistorial] = useState<BienInstitucional | null>(null);
   const puedeAsignar = (key: InventoryKey) => !catalogo.acceso || catalogo.acceso.general || catalogo.acceso.inventarios.some(item => item.tipo === key.tipo && item.inventarioId === key.inventarioId);
   const puedeEditarBien = (bien: BienInstitucional) => can('inventarios', 'edit') && puedeAsignar({ tipo: bien.tipoInventario, inventarioId: bien.inventarioId });
@@ -421,7 +427,7 @@ function Inventario({ inventario, catalogo }: {
   const titulo = item ? `Bienes · ${item.nombre}${ambiente ? ` (${ambiente.codigo})` : ''}` : 'Bienes';
   const scanButton = <IconButton type="button" color="primary" aria-label="Escanear código de barras" title={!sesion?.activa ? 'El inventario está pausado' : !filtro ? 'Selecciona un ambiente o docente' : 'Escanear código de barras'}
     disabled={!sesion?.activa || !filtro || !puedeAsignar(filtro) || !can('inventarios', 'edit') || eliminando}
-    onClick={() => { if (filtro && sesion?.activa) setScanner({ destino: filtro, campaniaId: sesion.id }); }}
+    onClick={() => { if (filtro && sesion?.activa) { prepararSonidoLectura(); setScanner({ destino: filtro, campaniaId: sesion.id }); } }}
     sx={{
       flexShrink: 0, width: 40, height: 40, borderRadius: 1, border: 1, borderColor: 'divider',
       bgcolor: 'background.paper', boxShadow: 1,
@@ -430,7 +436,14 @@ function Inventario({ inventario, catalogo }: {
     }}><BarcodeScanIcon /></IconButton>;
 
   return (
-    <IntranetListLayout titleActions={!individual && smartphone ? scanButton : undefined} title={ambiente ? (
+    <IntranetListLayout titleActions={!individual && smartphone ? <Stack direction="row" gap={1}>
+      {can('inventarios', 'create') && <IconButton aria-label="Nuevo bien" title="Nuevo bien"
+        disabled={cargando || eliminando || !filtro || !puedeAsignar(filtro)}
+        onClick={() => { setMensaje(''); setFicha({ bien: null }); }}
+        sx={{ flexShrink: 0, width: 40, height: 40, borderRadius: 1, border: 1, borderColor: 'divider', bgcolor: 'background.paper', boxShadow: 1,
+          '&:hover': { bgcolor: 'action.hover', boxShadow: 2 }, '&:active': { boxShadow: 0 } }}><AddIcon /></IconButton>}
+      {scanButton}
+    </Stack> : undefined} title={ambiente ? (
       <Stack direction="row" alignItems="center" gap={2} useFlexGap flexWrap="wrap">
         <IntranetDocumentTitle title={titulo} />
         <Typography variant="h4" component="h1" sx={{ lineHeight: 1.1 }}>
@@ -453,7 +466,7 @@ function Inventario({ inventario, catalogo }: {
             sx={{ width: { xs: '100%', sm: 470 }, maxWidth: { xs: '100%', sm: 'calc(100% - 52px)' }, minWidth: 0 }}
             renderInput={params => <TextField {...params} label="Ambiente/Docente" placeholder="Todos" size="small" />} />}
         {!individual && !smartphone && scanButton}
-        {!individual && filtro && puedeAsignar(filtro) && can('inventarios', 'create') && <Button variant="outlined" disabled={cargando || eliminando} startIcon={<AddIcon />} onClick={() => { setMensaje(''); setFicha({ bien: null }); }}>Nuevo bien</Button>}
+        {!individual && !smartphone && filtro && puedeAsignar(filtro) && can('inventarios', 'create') && <Button variant="outlined" disabled={cargando || eliminando} startIcon={<AddIcon />} onClick={() => { setMensaje(''); setFicha({ bien: null }); }}>Nuevo bien</Button>}
         {individual && can('inventarios', 'create') && tipo && inventarioId && (
           <Button variant="outlined" disabled={cargando || eliminando} startIcon={<AddIcon />} onClick={() => { setMensaje(''); setFicha({ bien: null }); }}>
             Nuevo bien
@@ -524,7 +537,8 @@ function Inventario({ inventario, catalogo }: {
             if (menu) void eliminar(menu.bien);
           }}>Eliminar</MenuItem>
         </Menu>
-        {scanner && sesion && <InventarioScanner destino={scanner.destino} sesion={{ ...sesion, id: scanner.campaniaId, activa: sesion.activa && sesion.id === scanner.campaniaId }} onClose={() => setScanner(null)} onChanged={() => cambiarPagina([null])} />}
+        {!scanner && <InventarioLecturas cola={cola} sesion={sesion} onComplete={job => { prepararSonidoLectura(); setScanner({ destino: job.destino, campaniaId: job.campaniaId, jobId: job.id }); }} />}
+        {scanner && sesion && <InventarioScanner destino={scanner.destino} cola={cola} jobId={scanner.jobId} sesion={{ ...sesion, id: scanner.campaniaId, activa: sesion.activa && sesion.id === scanner.campaniaId }} onClose={() => setScanner(null)} />}
         {historial && <TransferenciasBien bien={historial} onClose={() => setHistorial(null)} />}
         {imagenAbierta && <ImagenBienModal imagen={imagenAbierta.imagen} descripcion={imagenAbierta.descripcion} onClose={() => setImagenAbierta(null)} />}
         {ficha && (

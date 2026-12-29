@@ -3,7 +3,7 @@ import { https } from "firebase-functions/v1";
 import { requirePermission } from "../core/permissions.js";
 import { randomUUID } from "node:crypto";
 import { dataConnect } from "../core/dataConnectCore.js";
-import { assertManageInventory, canManageInventory, inventoryAccess, requireInventoryAdmin } from "./access.js";
+import { assertManageInventory, assertViewInventory, canManageInventory, canViewInventory, inventoryAccess, requireInventoryAdmin, visibleInventories, type InventoryAccess } from "./access.js";
 import { bienClave, recordTransfer, sessionRef, transferItem } from "./movimientos.js";
 import { deleteInventarioImageFiles, prepareInventarioImages, type ImagenBien } from "./imagenes.js";
 
@@ -94,9 +94,9 @@ export const listInventarioCatalogo = https.onCall(async (_data, context) => {
   return {
     acceso: { general: access.all, soloBienes: access.soloBienes, inventarios: [...ambientes.docs, ...docentes.docs, ...comunes.docs]
       .filter(doc => canManageInventory(access, doc)).map(doc => ({ tipo: doc.ref.parent.id === collections.ambiente ? "ambiente" : doc.ref.parent.id === collections.docente ? "docente" : "comun", inventarioId: doc.id })) },
-    ambientes: ambientes.docs.map(doc => ({ ...doc.data(), id: doc.id })),
-    docentes: docentes.docs.map(doc => ({ ...doc.data(), id: doc.id })),
-    comunes: comunes.docs.map(doc => ({ ...doc.data(), id: doc.id })),
+    ambientes: ambientes.docs.filter(doc => canViewInventory(access, doc)).map(doc => ({ ...doc.data(), id: doc.id })),
+    docentes: docentes.docs.filter(doc => canViewInventory(access, doc)).map(doc => ({ ...doc.data(), id: doc.id })),
+    comunes: comunes.docs.filter(doc => canViewInventory(access, doc)).map(doc => ({ ...doc.data(), id: doc.id })),
   };
 });
 
@@ -156,7 +156,8 @@ async function asegurarInventariosPersonales(db: Firestore, ids: number[]) {
 export const listInventarioPersonal = https.onCall(async (_data, context) => {
   firestoreInventarios();
   await requirePermission(context, "inventarios", "view");
-  return { personal: await personalParaInventarios() };
+  const access = await inventoryAccess(context);
+  return { personal: access.all ? await personalParaInventarios() : access.personalIds.length ? await personalParaInventarios(access.personalIds) : [] };
 });
 
 export const createInventarioComun = https.onCall(async (data, context) => {
@@ -208,17 +209,33 @@ async function guardarComun(db: Firestore, value: unknown = [], id?: string, nom
   return { id: guardado };
 }
 
+export const getInventarioBien = https.onCall(async (data, context) => {
+  const db = firestoreInventarios();
+  await requirePermission(context, "inventarios", "view");
+  const access = await inventoryAccess(context);
+  const codigo = String(data?.codigo ?? "").trim();
+  if (!/^\d{6}$/.test(codigo)) throw new https.HttpsError("invalid-argument", "Selecciona un código interno de seis dígitos.");
+  const matches = await db.collectionGroup("bienes").where("codigoInterno", "==", codigo).select(...bienListFields).get();
+  const goods = matches.docs.filter(doc => bienInventoryPath(doc.ref.path));
+  if (!goods.length) throw new https.HttpsError("not-found", "El bien ya no existe o su código cambió. Vuelve a escanearlo.");
+  if (goods.length !== 1) throw new https.HttpsError("failed-precondition", "Hay más de un bien con este código. Revisa los códigos duplicados.");
+  const bien = goods[0];
+  const parent = await bien.ref.parent.parent!.get();
+  assertViewInventory(access, parent);
+  return { ...bien.data(), miniatura: "", id: bien.id, ruta: bien.ref.path, inventarioNombre: String(parent.get("nombre") ?? ""), ...bienInventoryPath(bien.ref.path)! };
+});
+
 export const listInventarioBienes = https.onCall(async (data, context) => {
   const db = firestoreInventarios();
   await requirePermission(context, "inventarios", "view");
-  if (data?.general === true) return listBienesInstitucionales(db, data);
+  const access = await inventoryAccess(context);
+  if (data?.general === true) return listBienesInstitucionales(db, data, access);
   const inventario = db.collection(collections[readType(data?.tipo)]).doc(readId(data?.inventarioId));
   const bienes = inventario.collection("bienes");
-  const [parent, cursor] = await Promise.all([
-    inventario.get(),
-    data?.despuesDe ? bienes.doc(readId(data.despuesDe)).get() : null,
-  ]);
+  const parent = await inventario.get();
   if (!parent.exists) throw new https.HttpsError("not-found", "El inventario seleccionado no existe.");
+  assertViewInventory(access, parent);
+  const cursor = data?.despuesDe ? await bienes.doc(readId(data.despuesDe)).get() : null;
   if (cursor && !cursor.exists) throw new https.HttpsError("not-found", "La lista cambió. Vuelve a cargarla.");
 
   const consulta = bienes.orderBy("denominacion");
@@ -245,7 +262,7 @@ function bienInventoryPath(path: unknown): { tipoInventario: keyof typeof collec
   return match ? { tipoInventario: match[1] === collections.ambiente ? "ambiente" : match[1] === collections.docente ? "docente" : "comun", inventarioId: match[2] } : null;
 }
 
-async function listBienesInstitucionales(db: Firestore, data: Record<string, unknown>) {
+async function listBienesInstitucionales(db: Firestore, data: Record<string, unknown>, access: InventoryAccess) {
   const limite = readPageSize(data.pageSize);
   if (data.inventarios != null && (!Array.isArray(data.inventarios) || data.inventarios.length > 500)) {
     throw new https.HttpsError("invalid-argument", "Selecciona ambientes o docentes válidos.");
@@ -254,6 +271,12 @@ async function listBienesInstitucionales(db: Firestore, data: Record<string, unk
     : data.tipo != null || data.inventarioId != null ? [data] : [];
   const rutas = new Set(valores.map((value: Record<string, unknown> | null) =>
     `${collections[readType(value?.tipo)]}/${readId(value?.inventarioId)}`));
+  if (!access.all) {
+    const permitidos = new Set((await visibleInventories(db, access)).map(doc => doc.ref.path));
+    if ([...rutas].some(path => !permitidos.has(path))) throw new https.HttpsError("permission-denied", "Solo puedes consultar tus inventarios y los ambientes que tienes asignados.");
+    if (!rutas.size) permitidos.forEach(path => rutas.add(path));
+    if (!rutas.size) return { bienes: [], siguiente: null, ...(data.incluirTotal === false ? {} : { total: 0 }) };
+  }
   const inventarios = [...rutas].sort((a, b) => `${a}/` < `${b}/` ? -1 : `${a}/` > `${b}/` ? 1 : 0)
     .map(path => db.doc(path));
   const rutaCursor = data.despuesDe;

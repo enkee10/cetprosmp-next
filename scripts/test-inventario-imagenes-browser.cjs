@@ -11,6 +11,7 @@ const root = path.resolve(__dirname, '..');
   const mocks = {
     '@/lib/firebase': 'export const functions={};', './firebase': 'export const functions={};',
     '@/hooks/useIntranetPermissions': 'export const useIntranetPermissions=()=>({can:()=>true,loading:false});',
+    '@/context/AuthContext': 'export const useAuth=()=>({user:{uid:"image-browser-user"}});',
     'next/navigation': 'export const useSearchParams=()=>new URLSearchParams(location.search);',
     'next/link': 'export default function Link({children,...props}){return <a {...props}>{children}</a>;}',
     'firebase/functions': `export const httpsCallable=(_,name)=>async input=>{const response=await fetch('/__call/'+name,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input??null)});const data=await response.json();if(!response.ok)throw Error(data.message);return{data};};`,
@@ -96,6 +97,21 @@ const root = path.resolve(__dirname, '..');
     assert.equal(saves.length, 1); assert(saves[0].imagenes.fotos[0].contenido, 'The newly selected main photo is first');
     await page.waitForFunction(id => document.querySelector('.MuiDataGrid-row [data-field="miniatura"] img')?.src.includes(id), fotos[0].id);
     await page.setViewportSize({ width: 390, height: 850 });
+    const add = page.getByRole('button', { name: 'Nuevo bien', exact: true });
+    const scan = page.getByRole('button', { name: 'Escanear c\u00f3digo de barras', exact: true });
+    await add.waitFor();
+    assert.equal(await add.count(), 1); assert.equal(await add.textContent(), '');
+    const addBox = await add.boundingBox(), scanBox = await scan.boundingBox(), titleBox = await page.getByRole('heading', { name: 'Bienes', exact: true }).boundingBox();
+    assert(addBox.x < scanBox.x && Math.abs(addBox.y - scanBox.y) < 1 && Math.abs(addBox.y - titleBox.y) < 10);
+    assert(await add.isDisabled(), 'Creating a good requires selecting its destination');
+    await page.getByRole('combobox', { name: 'Ambiente/Docente', exact: true }).click();
+    await page.getByRole('option', { name: /Taller/ }).click();
+    await row.waitFor();
+    await add.click();
+    const create = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Registrar bien', exact: true }) });
+    await create.waitFor();
+    assert.match(await create.getByRole('combobox', { name: 'Ambiente/Docente', exact: true }).inputValue(), /Taller/);
+    await create.getByRole('button', { name: 'Cancelar', exact: true }).click();
     await row.locator('[data-field="denominacion"]').getByRole('button').click();
     await form.getByRole('button', { name: 'Ver imagen 3 del bien', exact: true }).waitFor();
     assert(await form.evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth));

@@ -2,7 +2,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { https } from "firebase-functions/v1";
 import { randomUUID } from "node:crypto";
 import { hasPermission, requirePermission } from "../core/permissions.js";
-import { assertManageInventory, inventoryAccess } from "./access.js";
+import { assertManageInventory, canViewInventory, inventoryAccess } from "./access.js";
 import { collections, firestoreInventarios, readId, readType } from "./handlers.js";
 import { bienClave, recordTransfer, sessionData, sessionRef, transferItem } from "./movimientos.js";
 
@@ -125,6 +125,18 @@ export const listInventarioTransferencias = https.onCall(async (data, context) =
   await requirePermission(context, "inventarios", "view");
   const clave = String(data?.clave ?? "");
   if (!/^inventario(Ambientes|Docentes|Comunes)\/[a-z0-9-]+\/bienes\/[a-z0-9-]+$/.test(clave)) throw new https.HttpsError("invalid-argument", "Selecciona un bien.");
+  const access = await inventoryAccess(context);
+  if (!access.all) {
+    // A good retains its original trace after transfers. Its current owner and
+    // the owner of that original inventory can consult the movement history.
+    const original = await db.doc(clave).parent.parent!.get();
+    if (!canViewInventory(access, original)) {
+      const matches = await db.collectionGroup("bienes").where("trazabilidadId", "==", clave).get();
+      const parents = [...new Set(matches.docs.filter(doc => /^inventario(Ambientes|Docentes|Comunes)\//.test(doc.ref.path)).map(doc => doc.ref.parent.parent!.path))];
+      const current = parents.length ? await db.getAll(...parents.map(path => db.doc(path))) : [];
+      if (!current.some(doc => canViewInventory(access, doc))) throw new https.HttpsError("permission-denied", "Solo puedes consultar el historial de tus inventarios.");
+    }
+  }
   const query = db.collection("inventarioTransferencias").where("bienClaves", "array-contains", clave).orderBy("fecha", "desc");
   const cursorId = data?.despuesDe;
   if (cursorId != null && (typeof cursorId !== "string" || !/^[A-Za-z0-9-]{1,120}$/.test(cursorId))) throw new https.HttpsError("invalid-argument", "Cursor de historial inválido.");

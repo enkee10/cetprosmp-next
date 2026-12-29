@@ -4,6 +4,7 @@ import type { DocumentSnapshot } from "firebase-admin/firestore";
 import { https } from "firebase-functions/v1";
 import sharp from "sharp";
 import { requirePermission } from "../core/permissions.js";
+import { assertViewInventory, inventoryAccess } from "./access.js";
 import { bienClave } from "./movimientos.js";
 import { collections, firestoreInventarios, readId, readType } from "./handlers.js";
 
@@ -97,6 +98,11 @@ export const getInventarioImagenes = https.onCall(async (data, context) => {
   if (!Array.isArray(data?.bienes) || data.bienes.length > 100) throw new https.HttpsError("invalid-argument", "Solicita hasta 100 bienes por página.");
   const keys = data.bienes.map((b: Record<string, unknown>) => ({ tipo: readType(b?.tipo), inventarioId: readId(b?.inventarioId), id: readId(b?.id) }));
   if (!keys.length) return { imagenes: {} };
+  const access = await inventoryAccess(context);
+  if (!access.all) {
+    const parents = [...new Set<string>(keys.map((b: { tipo: keyof typeof collections; inventarioId: string }) => `${collections[b.tipo]}/${b.inventarioId}`))];
+    for (const parent of await db.getAll(...parents.map(path => db.doc(path)))) assertViewInventory(access, parent);
+  }
   const docs = await db.getAll(...keys.map((b: { tipo: keyof typeof collections; inventarioId: string; id: string }) => db.collection(collections[b.tipo]).doc(b.inventarioId).collection("bienes").doc(b.id)), { fieldMask: ["imagenes", "imagenesVersion", "miniatura"] });
   return { imagenes: Object.fromEntries(docs.map((doc, index) => {
     const key = keys[index];

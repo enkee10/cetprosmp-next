@@ -31,12 +31,13 @@ type Props = {
   bien: BienInventario | null;
   soloLectura: boolean;
   codigoInicial?: string;
+  registroId?: string;
   onClose: () => void;
   onSave: (id: string, ficha: FichaBien, asignacion: InventoryKey, imagenes?: CambiosImagenesBien) => Promise<void>;
 };
 
-export default function FichaBienDialog({ asignaciones, asignacionInicial, bien, soloLectura, codigoInicial = '', onClose, onSave }: Props) {
-  const [id] = useState(() => bien?.id ?? crypto.randomUUID());
+export default function FichaBienDialog({ asignaciones, asignacionInicial, bien, soloLectura, codigoInicial = '', registroId, onClose, onSave }: Props) {
+  const [id] = useState(() => bien?.id ?? registroId ?? crypto.randomUUID());
   const [ficha, setFicha] = useState<FichaBien>(() => bien ?? { ...fichaVacia, codigoInterno: codigoInicial });
   const [asignacion, setAsignacion] = useState(() => asignaciones.find(option =>
     option.tipo === asignacionInicial.tipo && option.inventarioId === asignacionInicial.inventarioId) ?? null);

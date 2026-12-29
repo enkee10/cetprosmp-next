@@ -7,12 +7,13 @@ const root = path.resolve(__dirname, '..');
 
 (async () => {
   const mocks = {
-    '@/lib/inventariosApi': `export const getImagenesBienes=async()=>({data:{imagenes:{}}});export const scanBien=async input=>{window.scans.push(input.codigo);if(window.holdScan)await new Promise(resolve=>{window.resumeScan=resolve;});return{data:{encontrado:input.codigo!=='209991'||window.created.some(row=>row.bien.codigoInterno===input.codigo),descripcion:'Bien de prueba',transferido:false}};};export const saveBien=async input=>{window.created.push(input);return{data:{}};};`,
+    '@/lib/inventariosApi': `export const getImagenesBienes=async()=>({data:{imagenes:{}}});export const getBienPorCodigo=async({codigo})=>{window.editsOpened.push(codigo);return{data:{id:'bien-'+codigo,ruta:'inventarioAmbientes/prueba/bienes/bien-'+codigo,tipoInventario:'ambiente',inventarioId:'prueba',codigoInterno:codigo,denominacion:'Bien de prueba '+codigo,miniatura:'',codigoPatrimonial:'',codigoSaa:'',cantidad:'1',estado:'Bueno',marca:'',modelo:'',tipo:'',color:'',serie:'',dimensiones:'',situacion:'',observacion:'',ambienteId:'prueba'}};};export const scanBien=async input=>{window.scans.push(input.codigo);window.scanRequests.push(input);window.inFlight++;window.maxInFlight=Math.max(window.maxInFlight,window.inFlight);try{if(window.holdScan)await new Promise(resolve=>{window.resumeScan=resolve;});if(input.codigo==='207004'&&!window.failedOnce){window.failedOnce=true;throw Error('Respuesta perdida de prueba');}return{data:{encontrado:input.codigo!=='209991'||window.created.some(row=>row.bien.codigoInterno===input.codigo),descripcion:'Bien de prueba',transferido:false}};}finally{window.inFlight--;}};export const saveBien=async input=>{(input.editar?window.edited:window.created).push(input);return{data:{}};};`,
   };
   const bundle = await build({ stdin: {
-    contents: `import React from'react';import{createRoot}from'react-dom/client';import{ThemeProvider}from'@mui/material/styles';import theme from'./src/theme/theme';import Scanner from'./src/components/intranet/inventarios/InventarioScanner';import{InventarioBarcodeReader}from'./src/lib/inventarioBarcodeReader';import{BrowserMultiFormatOneDReader}from'@zxing/browser';import JsBarcode from'jsbarcode';
+    contents: `import React from'react';import{createRoot}from'react-dom/client';import{ThemeProvider}from'@mui/material/styles';import theme from'./src/theme/theme';import Scanner from'./src/components/intranet/inventarios/InventarioScanner';import Lecturas from'./src/components/intranet/inventarios/InventarioLecturas';import{useInventarioLecturas}from'./src/hooks/useInventarioLecturas';import{prepararSonidoLectura}from'./src/lib/inventarioLecturas';import{InventarioBarcodeReader}from'./src/lib/inventarioBarcodeReader';import{BrowserMultiFormatOneDReader}from'@zxing/browser';import JsBarcode from'jsbarcode';
       window.reader=new InventarioBarcodeReader();window.previousReader=new BrowserMultiFormatOneDReader();window.drawBarcode=(canvas,code)=>JsBarcode(canvas,code,{format:'CODE128',width:3,height:100,displayValue:false,margin:30});
-      window.openScanner=()=>{const host=createRoot(document.getElementById('root'));window.setScannerActive=active=>host.render(<ThemeProvider theme={theme}><Scanner sesion={{id:'test',activa:active,numero:1,inicio:null}} destino={{tipo:'ambiente',inventarioId:'prueba',label:'Prueba de camara'}} onClose={()=>host.unmount()} onChanged={()=>{}}/></ThemeProvider>);window.setScannerActive(true);};`,
+      function Harness(){const[active,setActive]=React.useState(true),[open,setOpen]=React.useState(false);const sesion={id:'test',activa:active,numero:1,inicio:null};const cola=useInventarioLecturas('scanner-user',sesion,()=>{});window.setScannerActive=setActive;window.queueJobs=cola.jobs;return <><button onClick={()=>{prepararSonidoLectura();setOpen(true);}}>Abrir escaner</button>{open?<Scanner sesion={sesion} cola={cola} destino={{tipo:'ambiente',inventarioId:'prueba',label:'Prueba de camara'}} onClose={()=>setOpen(false)}/>:<Lecturas cola={cola} sesion={sesion} onComplete={()=>setOpen(true)}/>}</>;}
+      window.openScanner=()=>{const host=createRoot(document.getElementById('root'));host.render(<ThemeProvider theme={theme}><Harness/></ThemeProvider>);};`,
     resolveDir: root, loader: 'tsx',
   }, bundle: true, write: false, jsx: 'automatic', format: 'iife', define: { 'process.env.NODE_ENV': '"development"' },
   plugins: [{ name: 'scanner-fixtures', setup(builder) {
@@ -55,7 +56,11 @@ const root = path.resolve(__dirname, '..');
     assert.equal(result.offCenter, '207000'); assert.equal(result.vertical, '207000'); assert(result.blankFailed); assert.equal(result.afterBlank, '207000');
     await page.evaluate(() => {
       window.scans = [];
+      window.scanRequests = []; window.inFlight = 0; window.maxInFlight = 0; window.beeps = 0;
+      const originalStart = OscillatorNode.prototype.start;
+      OscillatorNode.prototype.start = function (...args) { window.beeps++; return originalStart.apply(this,args); };
       window.created = [];
+      window.editsOpened = []; window.edited = [];
       const canvas = document.createElement('canvas'); canvas.width = 1280; canvas.height = 720;
       const context = canvas.getContext('2d');
       window.setCameraCode = code => {
@@ -69,6 +74,7 @@ const root = path.resolve(__dirname, '..');
       window.cameraTick = setInterval(() => { context.fillRect(0, 0, 1, 1); }, 60);
       window.openScanner();
     });
+    await page.getByRole('button', { name: 'Abrir escaner', exact: true }).click();
     await page.waitForFunction(() => document.querySelector('video')?.videoWidth === 1280);
     const scanner = page.getByRole('dialog');
     const scanLine = page.getByLabel('L\u00ednea de lectura autom\u00e1tica', { exact: true });
@@ -92,16 +98,37 @@ const root = path.resolve(__dirname, '..');
     assert(linePositions[1] > linePositions[0] && Math.abs(linePositions[2] - linePositions[0]) < 1, 'The scan line moves down and back up');
     await page.evaluate(() => { window.holdScan = true; window.setCameraCode('207000'); });
     await page.waitForFunction(() => window.scans.includes('207000'));
-    await page.getByRole('progressbar', { name: 'Registrando lectura', exact: true }).waitFor();
-    assert.equal(await scanLine.count(), 0, 'The reading animation stops while saving a verification');
-    await page.evaluate(() => { window.holdScan = false; window.resumeScan(); });
-    await page.getByText(/207000.*Verificado/).waitFor();
-    await scanLine.waitFor();
+    await page.getByRole('progressbar', { name: 'Registrando lecturas en cola', exact: true }).waitFor();
+    assert.equal(await scanLine.count(), 1, 'Capture and animation continue while the server is saving');
     await page.evaluate(() => window.setCameraCode('207499'));
+    await page.waitForFunction(() => window.queueJobs.some(job => job.codigo==='207499'&&job.estado==='pendiente'));
+    const latest = page.getByLabel('\u00daltima lectura', { exact: true });
+    await latest.getByText('\u00daltima lectura: 207499', { exact: true }).waitFor();
+    assert(await latest.getByRole('button', { name: 'Editar', exact: true }).isDisabled(), 'Reading another code immediately replaces the edit action while its registration is pending');
+    assert.deepEqual(await page.evaluate(() => window.scans), ['207000'], 'The second code is captured without waiting for the first request');
+    assert.equal(await page.evaluate(() => window.beeps), 2, 'Each accepted barcode beeps immediately before registration finishes');
+    await page.evaluate(() => { window.holdScan = false; window.resumeScan(); });
+    await page.waitForFunction(() => window.queueJobs.find(job=>job.codigo==='207000')?.estado==='confirmado');
+    await scanLine.waitFor();
     await page.waitForFunction(() => window.scans.includes('207499'));
+    await page.waitForFunction(() => window.queueJobs.find(job=>job.codigo==='207499')?.estado==='confirmado');
+    await latest.getByRole('button', { name: 'Editar', exact: true }).click();
+    const editForm = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Editar bien', exact: true }) });
+    await editForm.waitFor();
+    assert.deepEqual(await page.evaluate(() => window.editsOpened), ['207499'], 'Only the last scanned good is opened');
+    assert.equal(await editForm.getByRole('textbox', { name: 'C\u00f3digo interno', exact: true }).inputValue(), '207499');
+    assert.equal(await editForm.getByRole('textbox', { name: 'Descripci\u00f3n', exact: true }).inputValue(), 'Bien de prueba 207499');
+    assert.equal(await scanLine.count(), 0, 'The camera pauses while editing the last good');
+    await editForm.getByRole('textbox', { name: 'Descripci\u00f3n', exact: true }).fill('Bien editado desde el lector');
+    await editForm.getByRole('button', { name: 'Guardar bien', exact: true }).click();
+    await editForm.waitFor({ state: 'hidden' }); await scanLine.waitFor();
+    assert.deepEqual(await page.evaluate(() => window.edited.map(row=>({id:row.id,editar:row.editar,codigo:row.bien.codigoInterno,descripcion:row.bien.denominacion}))),
+      [{id:'bien-207499',editar:true,codigo:'207499',descripcion:'Bien editado desde el lector'}]);
     await page.setViewportSize({ width: 390, height: 850 });
     await page.evaluate(() => window.setCameraCode('207001'));
     await page.waitForFunction(() => window.scans.includes('207001'));
+    await latest.getByText('\u00daltima lectura: 207001', { exact: true }).waitFor();
+    assert.equal(await latest.getByText(/207499/).count(), 0, 'The previous edit option is replaced on smartphone too');
     assert(await page.getByRole('dialog').evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth));
     assert.deepEqual(await page.evaluate(() => window.scans), ['207000', '207499', '207001']);
     await page.evaluate(() => window.setScannerActive(false));
@@ -126,10 +153,23 @@ const root = path.resolve(__dirname, '..');
     assert.deepEqual(await page.evaluate(() => window.created.map(row => ({ codigo: row.bien.codigoInterno, campania: row.escaneo.campaniaId }))), [{ codigo: '209991', campania: 'test' }]);
     await page.evaluate(() => window.setCameraCode('207003'));
     await page.waitForFunction(() => window.scans.includes('207003'));
+    await page.evaluate(() => window.setCameraCode('207004'));
+    await page.getByText('Respuesta perdida de prueba', { exact: true }).waitFor();
+    const failedId = await page.evaluate(() => window.scanRequests.find(job=>job.codigo==='207004').solicitudId);
+    await page.getByRole('button', { name: 'Reintentar', exact: true }).click();
+    await page.waitForFunction(() => window.queueJobs.find(job=>job.codigo==='207004')?.estado==='confirmado');
+    assert.deepEqual(await page.evaluate(() => window.scanRequests.filter(job=>job.codigo==='207004').map(job=>job.solicitudId)), [failedId,failedId]);
+    await page.evaluate(() => {window.holdScan=true;window.setCameraCode('207005');});
+    await page.waitForFunction(() => window.scans.includes('207005'));
+    await page.evaluate(() => window.setCameraCode('207006'));
+    await page.waitForFunction(() => window.queueJobs.some(job=>job.codigo==='207006'&&job.estado==='pendiente'));
     await page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true }).click();
     await page.waitForFunction(() => window.cameraStream.getTracks().every(track => track.readyState === 'ended'));
+    await page.evaluate(() => {window.holdScan=false;window.resumeScan();});
+    await page.waitForFunction(() => window.queueJobs.find(job=>job.codigo==='207006')?.estado==='confirmado');
+    assert.equal(await page.evaluate(() => window.maxInFlight), 1, 'Closing the camera leaves the sequential worker running');
     assert.deepEqual(errors, []);
     await page.evaluate(() => clearInterval(window.cameraTick));
-    console.log('Inventario, lector real en Chrome: Code 128, video automatico sin botones, modal pequeno movible, linea animada, pausa durante guardado, reanudacion y cierre que libera la camara: correctos.');
+    console.log('Inventario, lector real en Chrome: captura continua, pitido, cola ordenada, editar solo el ultimo codigo y sustituirlo por la lectura siguiente, formulario compartido, alta automatica y cierre sin perder pendientes: correctos.');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

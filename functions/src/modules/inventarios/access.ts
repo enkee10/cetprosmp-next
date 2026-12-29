@@ -1,5 +1,5 @@
 import { https } from "firebase-functions/v1";
-import type { DocumentSnapshot } from "firebase-admin/firestore";
+import type { DocumentSnapshot, Firestore } from "firebase-admin/firestore";
 import { dataConnect } from "../core/dataConnectCore.js";
 import { isSuperUserContext } from "../core/permissions.js";
 
@@ -32,6 +32,20 @@ export function canManageInventory(access: InventoryAccess, doc: DocumentSnapsho
 
 export function assertManageInventory(access: InventoryAccess, doc: DocumentSnapshot) {
   if (!canManageInventory(access, doc)) throw new https.HttpsError("permission-denied", "Solo puedes modificar tu inventario personal y los ambientes que tienes asignados.");
+}
+
+export function canViewInventory(access: InventoryAccess, doc: DocumentSnapshot): boolean {
+  return canManageInventory(access, doc) || (doc.exists && doc.ref.parent.id === "inventarioComunes" &&
+    (doc.get("personalIds") ?? []).some((id: number) => access.personalIds.includes(id)));
+}
+
+export function assertViewInventory(access: InventoryAccess, doc: DocumentSnapshot) {
+  if (!canViewInventory(access, doc)) throw new https.HttpsError("permission-denied", "Solo puedes consultar tus inventarios y los ambientes que tienes asignados.");
+}
+
+export async function visibleInventories(db: Firestore, access: InventoryAccess) {
+  const parents = await Promise.all(["inventarioAmbientes", "inventarioDocentes", "inventarioComunes"].map(collection => db.collection(collection).get()));
+  return parents.flatMap(parent => parent.docs.filter(doc => canViewInventory(access, doc)));
 }
 
 export async function requireInventoryAdmin(context: https.CallableContext) {

@@ -1,9 +1,13 @@
 export { setPlanSemesterVisibility } from "./modules/planes/periodSelection.js";
 export { listDocenteMenuModulos } from "./modules/core/docenteSemester.js";
+export { getInventarioSesion, setInventarioSesion, scanInventarioBien, quitarInventarioBien, listInventarioTransferencias } from "./modules/inventarios/sesion.js";
 export {
   listInventarioCatalogo,
+  listInventarioPersonal,
+  createInventarioComun,
   listInventarioBienes,
   saveInventarioBien,
+  deleteInventarioBien,
   updateInventario,
   createInventarioAmbiente,
   deleteInventario,

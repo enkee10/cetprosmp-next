@@ -112,11 +112,13 @@ export default function IntranetDataGrid<R extends GridValidRowModel = GridValid
   const columnControlField = props.columns.find((column) => column.field === 'actions')?.field ?? '__columnVisibility__';
   const columns = useMemo(
     () => {
-      const result = props.columns.map((column) =>
-        isNumericColumn(column, props.rows)
-          ? { ...column, type: 'number' as const, filterOperators: numericFilterOperators }
-          : column,
-      );
+      const result = props.columns.map((column) => ({
+        ...column,
+        headerAlign: 'center' as const,
+        ...(isNumericColumn(column, props.rows)
+          ? { type: 'number' as const, filterOperators: numericFilterOperators }
+          : {}),
+      }));
       const existing = result.find((column) => column.field === columnControlField);
       const control: GridColDef<R> = {
         ...(existing ?? { field: columnControlField, width: 56, minWidth: 56, renderCell: () => null }),

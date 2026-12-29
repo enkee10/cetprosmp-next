@@ -17,6 +17,7 @@ interface IntranetListLayoutProps {
   message?: string | null;
   messageSeverity?: AlertColor;
   title: React.ReactNode;
+  titleActions?: React.ReactNode;
   commands?: React.ReactNode;
   showToolbar?: boolean;
   columnToggleItems?: ColumnToggleItem[];
@@ -29,6 +30,7 @@ const IntranetListLayout: React.FC<IntranetListLayoutProps> = ({
   message,
   messageSeverity = 'error',
   title,
+  titleActions,
   commands,
   showToolbar = true,
   columnToggleItems,
@@ -51,7 +53,9 @@ const IntranetListLayout: React.FC<IntranetListLayoutProps> = ({
         containerSx={{ px: 2, py: 1.5, borderBottom: '1px solid', borderColor: 'divider', minHeight: 56 }}
       />
 
-      <Box sx={{ p: { xs: '6px' }, px: { md: 2 }, py: { md: 1.5 } }}>
+      <Box sx={{ p: { xs: '6px' }, px: { md: 2 }, py: { md: 1.5 },
+        ...(titleActions ? { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 } : {}),
+      }}>
         {typeof title === 'string' ? (
           <Typography variant="h4" component="h1" sx={{ lineHeight: 1.1 }}>
             {title}
@@ -59,10 +63,11 @@ const IntranetListLayout: React.FC<IntranetListLayoutProps> = ({
         ) : (
           title
         )}
+        {titleActions && <Box sx={{ flexShrink: 0 }}>{titleActions}</Box>}
       </Box>
 
       {showToolbar && <Box sx={{
-        px: 2, py: 1,
+        px: { xs: '6px', sm: 2 }, py: { xs: '6px', sm: 1 },
         // Match the height of a standard outlined toolbar button (e.g. Usuarios).
         '& .MuiTabs-root': { minHeight: '36.5px' },
         '& .MuiTab-root': { minHeight: '36.5px', py: 0 },

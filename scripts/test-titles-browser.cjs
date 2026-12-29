@@ -7,8 +7,8 @@ const root = path.resolve(__dirname, '..');
 const fixture = {
   semestres: [{ id: 4, titulo: '2026-2' }],
   grupoModulos: [{ id: 207, nombre: 'Grupo ficticio', semestreId: 4 }],
-  estudiantes: [{ id: '207:1910', grupoModuloId: 207, moduloEstudianteId: 1910, matriculaId: 100, semestreId: 4, semestreCodigo: '26-2', estudianteNombre: 'PRUEBA LOCAL, Ana', dni: '01234567', grupoModuloNombre: 'Grupo ficticio', moduloNombre: 'Módulo ficticio', promedioFinal: 18, codigoInstitucional: 'CERTIFICADO-PRUEBA' }],
-  documentos: ['certificado', 'titulo', 'resolucion-expedito'].map((tipoDocumento, index) => ({ id: index + 1, tipoDocumento, grupoModuloId: 207, moduloEstudianteId: 1910, codigoInstitucional: tipoDocumento === 'titulo' ? '0027-AT-01234567-2026' : null, pdfUrl: `http://127.0.0.1:3001/${tipoDocumento}.pdf`, pdfPath: `${tipoDocumento}.pdf`, excelUrl: `http://127.0.0.1:3001/${tipoDocumento}.docx`, excelPath: `${tipoDocumento}.docx`, generadoEn: '2026-12-06T22:00:00Z' })),
+  estudiantes: [{ id: '207:1910', grupoModuloId: 207, moduloEstudianteId: 1910, matriculaId: 100, semestreId: 4, semestreCodigo: '26-2', estudianteNombre: 'PRUEBA LOCAL, Ana', dni: '01234567', grupoModuloNombre: 'Grupo ficticio', moduloNombre: 'Módulo ficticio', programaNombre: 'Peluquería', promedioFinal: 18, codigoInstitucional: 'CERTIFICADO-PRUEBA' }],
+  documentos: ['certificado', 'titulo', 'resolucion-expedito'].map((tipoDocumento, index) => ({ id: index + 1, tipoDocumento, grupoModuloId: 207, moduloEstudianteId: 1910, semestreCodigo: '26-2', codigoInstitucional: tipoDocumento === 'titulo' ? '0027-AT-01234567-2026' : null, pdfUrl: `http://127.0.0.1:3001/${tipoDocumento}.pdf`, pdfPath: `${tipoDocumento}.pdf`, excelUrl: `http://127.0.0.1:3001/${tipoDocumento}.docx`, excelPath: `${tipoDocumento}.docx`, generadoEn: '2026-12-06T22:00:00Z' })),
 };
 const batchFixture = {
   ...fixture,
@@ -30,13 +30,22 @@ const mocks = {
       const data=structuredClone(window.fixture);
       if(input.tipoDocumento==='titulo')data.nextRegistrationNumber=67;
       if(new URLSearchParams(location.search).has('filtro')&&input.tipoDocumento==='titulo')data.estudiantes=data.estudiantes.slice(0,1);
-      if(new URLSearchParams(location.search).has('semestres')){
+      if(new URLSearchParams(location.search).has('semestres')&&input.tipoDocumento==='titulo'){
         data.semestres.push({ id: 1, titulo: '2025-1' }, { id: 3, titulo: '2026-1' });
         data.estudiantes.push(
           {...data.estudiantes[0], id:'205:1908', grupoModuloId:205, moduloEstudianteId:1908, matriculaId:98,
             semestreId:1, semestreIds:[1], semestreCodigo:'25-1', estudianteNombre:'PRUEBA HISTÓRICA, Eva'},
           {...data.estudiantes[0], id:'206:1909', grupoModuloId:206, moduloEstudianteId:1909, matriculaId:99,
             semestreId:3, semestreIds:[3], semestreCodigo:'26-1', estudianteNombre:'PRUEBA HISTÓRICA, Joel'},
+          {...data.estudiantes[0], id:'204:1907', grupoModuloId:204, moduloEstudianteId:1907, matriculaId:97,
+            semestreId:1, semestreIds:[1], semestreCodigo:'25-1', estudianteNombre:'BORRADOR HISTÓRICO, Zoe'},
+          {...data.estudiantes[0], id:'208:1912', grupoModuloId:208, moduloEstudianteId:1912, matriculaId:102,
+            semestreId:4, semestreIds:[1,4], semestreCodigo:'26-2', estudianteNombre:'MATRÍCULA ACTUAL CON TÍTULO ANTERIOR, Luis'},
+        );
+        data.documentos.push(
+          ...data.documentos.filter(row=>row.tipoDocumento!=='certificado').map(row=>({...row,id:row.id+10,grupoModuloId:206,moduloEstudianteId:1909,semestreCodigo:'26-1'})),
+          {id:20,tipoDocumento:'titulo',grupoModuloId:204,moduloEstudianteId:1907,semestreCodigo:'25-1',registroTituloAsignado:'0008-AT-01234567-2026'},
+          ...data.documentos.filter(row=>row.grupoModuloId===207&&row.tipoDocumento!=='certificado').map(row=>({...row,id:row.id+20,grupoModuloId:208,moduloEstudianteId:1912,semestreCodigo:'25-1'})),
         );
       }
       if(new URLSearchParams(location.search).has('plan')&&input.tipoDocumento==='titulo'){
@@ -44,7 +53,7 @@ const mocks = {
           programaPlanNombre:'Peluquería - Plan 2025-1', documentoKey:'207:1910', semestreIds:[4]},
           {...data.estudiantes[0], id:'titulo:101:25', estudianteNombre:'PRUEBA LOCAL, Luis', programaPlanNombre:'Peluquería - Plan 2025-1'},
           {...data.estudiantes[0], id:'titulo:100:26', programaPlanNombre:'Peluquería - Plan 2026-1'},
-          {...data.estudiantes[0], id:'titulo:102:27', programaPlanNombre:'Panadería - Plan 2025-1'}];
+          {...data.estudiantes[0], id:'titulo:102:27', programaNombre:'Panadería', programaPlanNombre:'Panadería - Plan 2025-1'}];
       }
       if(window.deferLists)await new Promise(resolve=>window.pendingLists.push({input,resolve}));
       if(window.failTitleList&&input.tipoDocumento==='titulo')throw Error('Fallo de listado simulado');
@@ -244,22 +253,35 @@ const mocks = {
     await selectDocument('Titulo');
     await waitForRows(3);
     const semesters = page.getByRole('combobox', { name: /^Semestres/ });
-    assert.equal((await semesters.innerText()).trim(), 'Todos');
-    await semesters.click();
-    await page.getByRole('option', { name: '2026-2', exact: true }).click();
-    await page.getByRole('button', { name: 'Aceptar', exact: true }).click();
-    await waitForRows(2);
-    assert.equal(await page.locator('[data-id="207:1910"]').count(), 0);
+    const previousTitles = page.getByRole('checkbox', { name: 'Anteriores', exact: true });
+    assert.equal(await semesters.count(), 0);
+    assert.equal(await previousTitles.isChecked(), false);
+    await page.getByRole('columnheader', { name: 'Programa - Semestre', exact: true }).waitFor();
+    await page.locator('[data-id="207:1910"] [data-field="programaSemestreNombre"]').getByText('Peluquería - 2026-2', { exact: true }).waitFor();
+    await page.locator('[data-id="205:1908"] [data-field="programaSemestreNombre"]').getByText('Peluquería - 2025-1', { exact: true }).waitFor();
+    assert.equal(await page.locator('[data-id="204:1907"]').count(), 1, 'A registration draft is still pending, even in an older semester');
+    assert.equal(await page.locator('[data-id="206:1909"]').count(), 0);
+    assert.equal(await page.locator('[data-id="208:1912"]').count(), 0, 'The generated title semester takes priority over a newer enrollment');
+    await previousTitles.check();
+    await waitForRows(5);
+    for (const id of ['206:1909', '208:1912']) {
+      const previousRow = page.locator(`[data-id="${id}"]`);
+      assert.equal(await previousRow.evaluate(row => getComputedStyle(row).color), 'rgb(25, 118, 210)');
+    }
+    await page.locator('[data-id="208:1912"] [data-field="programaSemestreNombre"]').getByText('Peluquería - 2025-1', { exact: true }).waitFor();
+    assert.equal(await page.locator('[data-id="205:1908"]').evaluate(row => row.classList.contains('titulo-semestre-anterior')), false, 'Older pending titles do not get the generated-history color');
+    await page.locator('[data-id="206:1909"]').getByRole('checkbox').check();
+    await previousTitles.uncheck();
+    await waitForRows(3);
+    assert.equal(await page.getByRole('button', { name: 'Generar', exact: true }).isDisabled(), true, 'Changing history visibility clears the selection');
     await selectDocument('Certificado');
     await waitForRows(1);
     await registrationCell('207:1910').waitFor();
+    assert.equal(await semesters.count(), 1);
+    assert.equal(await previousTitles.count(), 0);
     await selectDocument('Titulo');
-    await waitForRows(2);
-    await semesters.click();
-    await page.getByRole('option', { name: '2026-2', exact: true }).click();
-    await page.getByRole('button', { name: 'Aceptar', exact: true }).click();
     await waitForRows(3);
-    assert.equal((await semesters.innerText()).trim(), 'Todos');
+    assert.equal(await previousTitles.isChecked(), false);
 
     await page.goto('http://127.0.0.1:3001/?filtro=1');
     await waitForRows(2);
@@ -315,7 +337,7 @@ const mocks = {
     await page.goto('http://127.0.0.1:3001/?plan=1');
     await selectDocument('Titulo');
     await waitForRows(4);
-    await page.getByRole('columnheader', { name: 'Programa y plan de estudios' }).waitFor();
+    await page.getByRole('columnheader', { name: 'Programa - Semestre' }).waitFor();
     assert.equal(await page.getByRole('columnheader', { name: 'Grupo-modulo' }).count(), 0);
     assert.equal(await page.getByRole('combobox', { name: /Grupo-modulo/ }).count(), 0);
     const programs = page.getByRole('combobox', { name: /^Programa/ });
@@ -332,7 +354,7 @@ const mocks = {
     await waitForRows(3);
     assert.equal(await page.locator('[data-id="titulo:102:27"]').count(), 0);
     const planRow = page.locator('[data-id="titulo:100:25"]');
-    await planRow.getByText('Peluquería - Plan 2025-1').waitFor();
+    await planRow.getByText('Peluquería - 2026-2').waitFor();
     assert.equal(await registrationCell('titulo:100:25').innerText(), '0027-AT-01234567-2026');
     await studentCheckbox('titulo:100:25').check();
     await page.getByRole('button', { name: 'Descargar', exact: true }).click();
@@ -341,6 +363,6 @@ const mocks = {
     assert.deepEqual(download.input.items, [{ grupoModuloId: 207, moduloEstudianteId: 1910 }]);
     await page.evaluate(() => window.completeBatch());
     assert.deepEqual(errors, []);
-    console.log('Navegador: registro institucional, cambio de tipo de documento, filtros por nombre y DNI, selección acumulada y descarga de Word unido.');
+    console.log('Navegador: registro institucional, pendientes de todos los semestres, anteriores generados en azul, programa-semestre, filtros, selección acumulada y descargas: correctos.');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

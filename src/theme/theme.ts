@@ -10,6 +10,22 @@ const theme = createTheme({
             xl: 1200,
         },
     },
+    components: {
+        MuiTypography: {
+            styleOverrides: {
+                root: ({ ownerState }) => (
+                    ownerState.variant === 'h4' && ownerState.component === 'h1'
+                        ? {
+                            fontSize: '28px',
+                            '@media (min-width: 900px)': {
+                                fontSize: '34px',
+                            },
+                        }
+                        : {}
+                ),
+            },
+        },
+    },
     palette: {
         mode: 'light',
         primary: {

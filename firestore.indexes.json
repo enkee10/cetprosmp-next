@@ -1,4 +1,15 @@
 {
-  "indexes": [],
-  "fieldOverrides": []
+  "indexes": [
+    { "collectionGroup": "inventarioTransferencias", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "bienClaves", "arrayConfig": "CONTAINS" },
+      { "fieldPath": "fecha", "order": "DESCENDING" }
+    ] }
+  ],
+  "fieldOverrides": [
+    { "collectionGroup": "bienes", "fieldPath": "codigoInterno", "indexes": [
+      { "order": "ASCENDING", "queryScope": "COLLECTION" },
+      { "order": "DESCENDING", "queryScope": "COLLECTION" },
+      { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }
+    ] }
+  ]
 }

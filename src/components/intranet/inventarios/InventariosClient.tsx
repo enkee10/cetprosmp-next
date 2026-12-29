@@ -1,42 +1,72 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import AddIcon from '@mui/icons-material/Add';
 import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
+import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined';
 import PersonOutlineIcon from '@mui/icons-material/PersonOutline';
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
 import {
-  Alert, Avatar, Box, Button, Chip, IconButton, LinearProgress, Link as MuiLink, Menu, MenuItem, Stack, Tab, Tabs,
-  Typography,
+  Alert, Autocomplete, Avatar, Box, Button, Chip, IconButton, LinearProgress, Link as MuiLink, Menu, MenuItem, Stack, Tab, Tabs,
+  SvgIcon, TextField, Typography, useMediaQuery, useTheme,
 } from '@mui/material';
-import type { GridColDef, GridPaginationModel } from '@mui/x-data-grid';
+import type { GridColDef, GridColumnVisibilityModel, GridPaginationModel } from '@mui/x-data-grid';
 import { esES } from '@mui/x-data-grid/locales';
 import IntranetDataGrid from '@/components/intranet/IntranetDataGrid';
 import IntranetListLayout from '@/components/intranet/IntranetListLayout';
+import IntranetDocumentTitle from '@/components/intranet/IntranetDocumentTitle';
 import AutoDismissAlert from '@/components/intranet/AutoDismissAlert';
 import PersonalAvatar from '@/components/intranet/PersonalAvatar';
 import { useIntranetPermissions } from '@/hooks/useIntranetPermissions';
-import { deleteInventario, listBienes, listCatalogo, listPersonal, saveBien } from '@/lib/inventariosApi';
+import { deleteBien, deleteInventario, listBienes, listBienesGeneral, listCatalogo, listPersonal, saveBien, quitarBien } from '@/lib/inventariosApi';
+import { useInventarioSesion } from '@/hooks/useInventarioSesion';
 import type {
-  AmbienteInventario, BienesPage, BienInventario, CatalogoInventario, DocenteInventario, FichaBien, TipoInventario,
+  AmbienteInventario, BienesPage, BienInstitucional, CatalogoInventario, ComunInventario, DocenteInventario, FichaBien, InventoryKey, TipoInventario,
 } from '@/lib/inventarios';
 import FichaBienDialog from './FichaBienDialog';
 import { EditarInventarioDialog, EliminarInventarioDialog, TransferirInventarioDialog } from './InventarioDialogs';
+import Comunes from './Comunes';
+import InventarioScanner from './InventarioScanner';
+import TransferenciasBien from './TransferenciasBien';
 
 const basePath = '/intranet/inventarios';
-const bienesPageSize = 20;
-const emptyBienes: BienInventario[] = [];
+const bienesPageSize = 100;
+const emptyBienes: BienInstitucional[] = [];
 const localeGrid = esES.components.MuiDataGrid.defaultProps.localeText;
 
-const estadoColor = { Bueno: 'success', Regular: 'warning', Malo: 'error' } as const;
+const estadoColor = { Nuevo: 'info', Bueno: 'success', Regular: 'warning', Malo: 'error', Perdido: 'error', Baja: 'default' } as const;
 
-function inventoryHref(tipo: TipoInventario, id?: string) {
+function BarcodeScanIcon() {
+  return <SvgIcon>
+    <path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3"
+      fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    <path d="M6 6h1v12H6zm2 0h2v12H8zm3 0h1v12h-1zm2 0h2v12h-2zm3 0h.75v12H16zm1.75 0H19v12h-1.25z" />
+    <path d="M3 12h18" fill="none" stroke="currentColor" strokeWidth="1.5" />
+  </SvgIcon>;
+}
+
+function inventoryHref(tipo: TipoInventario | 'bienes', id?: string) {
+  if (tipo === 'bienes') return '/intranet/bienes';
+  if (tipo === 'comun') return `/intranet/comunes${id ? `?inventario=${encodeURIComponent(id)}` : ''}`;
   const params = new URLSearchParams({ tipo });
   if (id) params.set('inventario', id);
   return `${basePath}?${params}`;
+}
+
+function InventarioTabs({ tipo, catalogo }: { tipo: TipoInventario | 'bienes'; catalogo: CatalogoInventario }) {
+  return <Tabs value={tipo} aria-label="Tipos de inventario" variant="scrollable" scrollButtons={false}>
+    <Tab value="ambiente" label={`Ambientes (${catalogo.ambientes.length})`} component={Link} href={inventoryHref('ambiente')}
+      icon={<BusinessOutlinedIcon fontSize="small" />} iconPosition="start" sx={{ textTransform: 'none' }} />
+    <Tab value="comun" label={`Comunes (${catalogo.comunes.length})`} component={Link} href={inventoryHref('comun')}
+      sx={{ textTransform: 'none' }} />
+    <Tab value="docente" label={`Docentes (${catalogo.docentes.length})`} component={Link} href={inventoryHref('docente')}
+      icon={<PersonOutlineIcon fontSize="small" />} iconPosition="start" sx={{ textTransform: 'none' }} />
+    <Tab value="bienes" label="Bienes" component={Link} href={inventoryHref('bienes')}
+      icon={<Inventory2OutlinedIcon fontSize="small" />} iconPosition="start" sx={{ textTransform: 'none' }} />
+  </Tabs>;
 }
 
 function errorMessage(error: unknown, fallback: string) {
@@ -47,7 +77,7 @@ const nombreComparable = (nombre: string) => nombre.trim().normalize('NFD').repl
 type CatalogoRow = { id: string; nombre: string; codigo: string; piso?: number; vinculados: string; avatar?: string };
 
 function Catalogo({ catalogo, tipo, error, onChanged }: {
-  catalogo: CatalogoInventario; tipo: TipoInventario; error: string; onChanged: () => void;
+  catalogo: CatalogoInventario; tipo: Exclude<TipoInventario, 'comun'>; error: string; onChanged: () => void;
 }) {
   const { can } = useIntranetPermissions();
   const [mensaje, setMensaje] = useState('');
@@ -102,8 +132,8 @@ function Catalogo({ catalogo, tipo, error, onChanged }: {
       {
         field: 'nombre', headerName: ambientes ? 'Ambiente' : 'Docente', minWidth: 150, flex: 1,
         renderCell: ({ row, tabIndex }) => (
-          <MuiLink href={inventoryHref(tipo, row.id)} target="_blank" rel="noopener"
-            title="Abrir bienes en una pestaña nueva" underline="hover" tabIndex={tabIndex}>
+          <MuiLink href={inventoryHref(tipo, row.id)} color="text.primary"
+            title="Abrir bienes" underline="hover" tabIndex={tabIndex}>
             {row.nombre}
           </MuiLink>
         ),
@@ -150,12 +180,7 @@ function Catalogo({ catalogo, tipo, error, onChanged }: {
   return (
     <IntranetListLayout title="Ambientes" commands={
       <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ xs: 'stretch', sm: 'center' }} gap={1.5} useFlexGap flexWrap="wrap">
-        <Tabs value={tipo} aria-label="Tipos de inventario" variant="scrollable" scrollButtons={false}>
-          <Tab value="ambiente" label={`Ambientes (${catalogo.ambientes.length})`} component={Link} href={inventoryHref('ambiente')}
-            icon={<BusinessOutlinedIcon fontSize="small" />} iconPosition="start" sx={{ textTransform: 'none' }} />
-          <Tab value="docente" label={`Docentes (${catalogo.docentes.length})`} component={Link} href={inventoryHref('docente')}
-            icon={<PersonOutlineIcon fontSize="small" />} iconPosition="start" sx={{ textTransform: 'none' }} />
-        </Tabs>
+        <InventarioTabs tipo={tipo} catalogo={catalogo} />
         {ambientes && can('inventarios', 'create') && <Button variant="outlined" startIcon={<AddIcon />} onClick={() => {
           const siguiente = catalogo.ambientes.filter(item => /^A\d+-/.test(item.codigo)).length + 1;
           setMensaje('');
@@ -190,30 +215,69 @@ function Catalogo({ catalogo, tipo, error, onChanged }: {
   );
 }
 
-function Inventario({ tipo, item, ambientes }: {
-  tipo: TipoInventario; item: AmbienteInventario | DocenteInventario; ambientes: AmbienteInventario[];
+function Inventario({ inventario, catalogo }: {
+  inventario?: { tipo: TipoInventario; item: AmbienteInventario | DocenteInventario | ComunInventario }; catalogo: CatalogoInventario;
 }) {
   const { can } = useIntranetPermissions();
-  const [pagina, setPagina] = useState<BienesPage | null>(null);
+  const { sesion, error: sessionError, reload: reloadSesion } = useInventarioSesion();
+  const [scanner, setScanner] = useState<{ destino: InventoryKey & { label: string }; campaniaId: string } | null>(null);
+  const [historial, setHistorial] = useState<BienInstitucional | null>(null);
+  const puedeAsignar = (key: InventoryKey) => !catalogo.acceso || catalogo.acceso.general || catalogo.acceso.inventarios.some(item => item.tipo === key.tipo && item.inventarioId === key.inventarioId);
+  const puedeEditarBien = (bien: BienInstitucional) => can('inventarios', 'edit') && puedeAsignar({ tipo: bien.tipoInventario, inventarioId: bien.inventarioId });
+  const theme = useTheme();
+  const smartphone = useMediaQuery(theme.breakpoints.down('sm'));
+  const tableRef = useRef<HTMLDivElement>(null);
+  const [tableWidth, setTableWidth] = useState(0);
+  const [visibility, setVisibility] = useState<GridColumnVisibilityModel>({ codigoSaa: false });
+  const columnVisibility = useMemo(() => smartphone ? { ...visibility, codigoInterno: false } : visibility, [smartphone, visibility]);
+  const [pagina, setPagina] = useState<BienesPage<BienInstitucional> | null>(null);
   const [cursores, setCursores] = useState<(string | null)[]>([null]);
   const [recarga, setRecarga] = useState(0);
-  const [rowCount, setRowCount] = useState(-1);
+  const [rowCount, setRowCount] = useState(0);
+  const [pageSize, setPageSize] = useState(bienesPageSize);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
   const [mensaje, setMensaje] = useState('');
-  const [ficha, setFicha] = useState<{ bien: BienInventario | null } | null>(null);
+  const [ficha, setFicha] = useState<{ bien: BienInstitucional | null } | null>(null);
+  const [menu, setMenu] = useState<{ anchor: HTMLElement; bien: BienInstitucional } | null>(null);
+  const [eliminando, setEliminando] = useState(false);
+  const [filtro, setFiltro] = useState<(InventoryKey & { label: string }) | null>(null);
   const page = cursores.length - 1;
   const cursor = cursores[page];
-  const esAmbiente = 'codigo' in item;
-  const inventarioId = item.id;
+  const individual = Boolean(inventario);
+  const item = inventario?.item;
+  const ambiente = item && 'codigo' in item ? item : null;
+  const tipo = inventario?.tipo;
+  const inventarioId = item?.id;
+  const opciones = useMemo(() => [
+    ...catalogo.ambientes.map(row => ({ tipo: 'ambiente' as const, inventarioId: row.id, label: `${row.codigo.split('-')[0]} · ${row.nombre}` })),
+    ...catalogo.comunes.map(row => ({ tipo: 'comun' as const, inventarioId: row.id, label: row.nombre })),
+    ...catalogo.docentes.map(row => ({ tipo: 'docente' as const, inventarioId: row.id, label: row.nombre })),
+  ], [catalogo]);
+
+  useEffect(() => {
+    const table = tableRef.current;
+    if (!smartphone || !table) return;
+    const scroller = table.querySelector('.MuiDataGrid-virtualScroller');
+    if (scroller) scroller.scrollLeft = 0;
+    setTableWidth(table.getBoundingClientRect().width);
+    const observer = new ResizeObserver(([entry]) => setTableWidth(entry.contentRect.width));
+    observer.observe(table);
+    return () => observer.disconnect();
+  }, [smartphone]);
 
   useEffect(() => {
     let activo = true;
-    listBienes({ tipo, inventarioId, despuesDe: cursor }).then(
+    const consulta = individual && tipo && inventarioId
+      ? listBienes({ tipo, inventarioId, despuesDe: cursor, incluirTotal: cursor === null, pageSize }).then(({ data }) => ({ data: {
+        ...data, bienes: data.bienes.map(bien => ({ ...bien, tipoInventario: tipo, inventarioId, ruta: `${tipo}:${inventarioId}:${bien.id}` })),
+      } }))
+      : listBienesGeneral({ general: true, ...(filtro ? { tipo: filtro.tipo, inventarioId: filtro.inventarioId } : {}), despuesDe: cursor, incluirTotal: cursor === null, pageSize });
+    consulta.then(
       ({ data }) => {
         if (!activo) return;
         setPagina(data);
-        setRowCount(data.siguiente ? -1 : page * bienesPageSize + data.bienes.length);
+        if (data.total !== undefined) setRowCount(data.total);
       },
       e => {
         if (activo) {
@@ -223,7 +287,7 @@ function Inventario({ tipo, item, ambientes }: {
       },
     ).finally(() => { if (activo) setCargando(false); });
     return () => { activo = false; };
-  }, [tipo, inventarioId, cursor, page, recarga]);
+  }, [individual, tipo, inventarioId, filtro, cursor, page, pageSize, recarga]);
 
   function cambiarPagina(siguiente: (string | null)[]) {
     setCargando(true);
@@ -232,118 +296,245 @@ function Inventario({ tipo, item, ambientes }: {
     setRecarga(previous => previous + 1);
   }
 
-  function paginar({ page: siguiente }: GridPaginationModel) {
-    if (cargando) return;
+  function paginar({ page: siguiente, pageSize: cantidad }: GridPaginationModel) {
+    if (cargando || eliminando) return;
+    if (cantidad !== pageSize) {
+      setPageSize(cantidad);
+      setPagina(null);
+      cambiarPagina([null]);
+      return;
+    }
     if (siguiente < page) cambiarPagina(cursores.slice(0, siguiente + 1));
     if (siguiente === page + 1 && pagina?.siguiente) cambiarPagina([...cursores, pagina.siguiente]);
   }
 
-  async function guardar(id: string, bien: FichaBien) {
-    const { data } = await saveBien({ tipo, inventarioId, id, bien, editar: Boolean(ficha?.bien) });
+  async function guardar(id: string, bien: FichaBien, asignacion: InventoryKey) {
+    const origen = ficha?.bien ? { tipo: ficha.bien.tipoInventario, inventarioId: ficha.bien.inventarioId }
+      : tipo && inventarioId ? { tipo, inventarioId } : filtro;
+    if (!origen) throw new Error('Selecciona un ambiente o docente.');
+    const { data } = await saveBien({ ...origen, id, bien, asignacion, editar: Boolean(ficha?.bien) });
     setFicha(null);
-    const ambiente = ambientes.find(row => row.id === data.inventarioId);
-    setMensaje(data.inventarioId !== inventarioId && ambiente
-      ? `Bien trasladado a ${ambiente.nombre}.`
+    const destino = opciones.find(row => row.tipo === data.tipoInventario && row.inventarioId === data.inventarioId);
+    setMensaje((data.tipoInventario !== origen.tipo || data.inventarioId !== origen.inventarioId) && destino
+      ? `Bien asignado a ${destino.label}.`
       : 'Bien guardado.');
     cambiarPagina([null]);
   }
 
-  const columns = useMemo<GridColDef<BienInventario>[]>(() => [
-    {
-      field: 'miniatura', headerName: 'Miniatura', width: 88,
-      renderCell: ({ row }) => (
-        <Avatar variant="rounded" src={row.miniatura || undefined} alt={row.miniatura ? row.denominacion : undefined}
-          sx={{ width: 36, height: 36, bgcolor: 'action.hover', color: 'text.secondary' }}>
-          <ImageOutlinedIcon fontSize="small" />
-        </Avatar>
-      ),
-    },
-    { field: 'codigoInterno', headerName: 'Código interno', width: 126 },
-    {
-      field: 'denominacion', headerName: 'Descripción', minWidth: 220, flex: 1,
-      renderCell: ({ row, tabIndex }) => (
-        <Button size="small" tabIndex={tabIndex} disabled={cargando}
-          onClick={() => { setMensaje(''); setFicha({ bien: row }); }}
-          sx={{ px: 0, textAlign: 'left', textTransform: 'none' }}>
-          {row.denominacion}
-        </Button>
-      ),
-    },
-    { field: 'marca', headerName: 'Marca', width: 120 },
-    { field: 'modelo', headerName: 'Modelo', width: 120 },
-    { field: 'dimensiones', headerName: 'Dimensiones', width: 130 },
-    { field: 'serie', headerName: 'Serie', width: 130 },
-    { field: 'color', headerName: 'Color', width: 100 },
-    {
-      field: 'estado', headerName: 'Estado', width: 98,
-      renderCell: ({ row }) => row.estado && (
-        <Chip label={row.estado} size="small" color={estadoColor[row.estado]} variant="outlined" />
-      ),
-    },
-    {
-      field: 'observacion', headerName: 'Observación', minWidth: 150, flex: 1,
-      renderCell: ({ row }) => (
-        <Box className="MuiDataGrid-cellContent" title={row.observacion || undefined}>
-          {row.observacion || '—'}
-        </Box>
-      ),
-    },
-  ], [cargando]);
+  async function eliminar(bien: BienInstitucional) {
+    setMenu(null);
+    if (cargando || eliminando || !can('inventarios', 'delete')) return;
+    if (!window.confirm(`¿Eliminar el bien «${bien.denominacion}»?\n\nEsta acción elimina el registro del inventario.`)) return;
+    setMensaje(''); setError(''); setEliminando(true);
+    try {
+      await deleteBien({ tipo: bien.tipoInventario, inventarioId: bien.inventarioId, id: bien.id });
+      setMensaje('Bien eliminado.');
+      cambiarPagina([null]);
+    } catch (e) { setError(errorMessage(e, 'No se pudo eliminar el bien.')); }
+    finally { setEliminando(false); }
+  }
+
+  async function quitar(bien: BienInstitucional) {
+    setMenu(null);
+    if (!window.confirm(`¿Quitar «${bien.denominacion}» de este inventario y trasladarlo a Patio Principal?`)) return;
+    setEliminando(true); setMensaje(''); setError('');
+    try { await quitarBien({ tipo: bien.tipoInventario, inventarioId: bien.inventarioId, id: bien.id, solicitudId: crypto.randomUUID() }); setMensaje('Bien trasladado a Patio Principal.'); cambiarPagina([null]); }
+    catch (e) { setError(errorMessage(e, 'No se pudo trasladar el bien.')); }
+    finally { setEliminando(false); }
+  }
+
+  const columns = useMemo<GridColDef<BienInstitucional>[]>(() => {
+    const fields: GridColDef<BienInstitucional>[] = [
+      {
+        field: 'miniatura', headerName: 'Pic.', width: 52, minWidth: 52, maxWidth: 52, resizable: false,
+        renderCell: ({ row }) => (
+          <Avatar variant="rounded" src={row.miniatura || undefined} alt={row.miniatura ? row.denominacion : undefined}
+            sx={{ width: 46, height: 46, flexShrink: 0, bgcolor: 'action.hover', color: 'text.secondary' }}>
+            <ImageOutlinedIcon fontSize="small" />
+          </Avatar>
+        ),
+      },
+      { field: 'codigoInterno', headerName: 'Cod. Int.', width: 100, minWidth: 80, maxWidth: 100, hideable: !smartphone },
+      { field: 'codigoPatrimonial', headerName: 'Cod. Patr.', width: 160 },
+      { field: 'codigoSaa', headerName: 'Cod. Saa', width: 160 },
+      {
+        field: 'denominacion', headerName: 'Descripción',
+        ...(smartphone ? { width: Math.max(100, tableWidth - 52 - 46), minWidth: 100, resizable: false } : { minWidth: 220, flex: 1 }),
+        renderCell: ({ row, tabIndex }) => (
+          <MuiLink component="button" type="button" color="text.primary" underline="hover" tabIndex={tabIndex}
+            disabled={cargando || eliminando} className="MuiDataGrid-cellContent"
+            title={smartphone && row.codigoInterno ? `${row.codigoInterno} - ${row.denominacion}` : row.denominacion}
+            onClick={() => { setMensaje(''); setFicha({ bien: row }); }}
+            sx={{ textAlign: 'left', fontSize: 'inherit', lineHeight: 'inherit' }}>
+            {smartphone && row.codigoInterno && <><Box component="strong">{row.codigoInterno}</Box>{' - '}</>}
+            <Box component="span">{row.denominacion}</Box>
+          </MuiLink>
+        ),
+      },
+      { field: 'cantidad', headerName: 'Cant.', width: 54, minWidth: 54, maxWidth: 54 },
+      { field: 'marca', headerName: 'Marca', width: 120 },
+      { field: 'modelo', headerName: 'Modelo', width: 120 },
+      { field: 'dimensiones', headerName: 'Dimensiones', width: 130 },
+      { field: 'serie', headerName: 'Serie', width: 100, minWidth: 80, maxWidth: 100 },
+      { field: 'color', headerName: 'Color', width: 100 },
+      {
+        field: 'estado', headerName: 'Estado', width: 90, minWidth: 80, maxWidth: 90,
+        renderCell: ({ row }) => row.estado && (
+          <Chip label={row.estado} size="small" color={estadoColor[row.estado]} variant="outlined" />
+        ),
+      },
+      {
+        field: 'observacion', headerName: 'Observación', minWidth: 150, flex: 1,
+        renderCell: ({ row }) => (
+          <Box className="MuiDataGrid-cellContent" title={row.observacion || undefined}>
+            {row.observacion || '—'}
+          </Box>
+        ),
+      },
+      {
+        field: 'actions', headerName: 'Campos', width: 46, minWidth: 46, maxWidth: 46, resizable: false,
+        align: 'center', sortable: false, filterable: false,
+        renderCell: ({ row, tabIndex }) => (
+          <IconButton size="small" tabIndex={tabIndex} disabled={cargando || eliminando}
+            aria-label={`Opciones de ${row.denominacion}`}
+            onClick={event => setMenu({ anchor: event.currentTarget, bien: row })}>
+            <MoreHorizIcon />
+          </IconButton>
+        ),
+      },
+    ];
+    if (!smartphone) return fields;
+    return [
+      ...fields.filter(column => column.field === 'miniatura' || column.field === 'denominacion'),
+      ...fields.filter(column => column.field !== 'miniatura' && column.field !== 'denominacion'),
+    ];
+  }, [cargando, eliminando, smartphone, tableWidth]);
+
+  const titulo = item ? `Bienes · ${item.nombre}${ambiente ? ` (${ambiente.codigo})` : ''}` : 'Bienes';
+  const scanButton = <IconButton type="button" color="primary" aria-label="Escanear código de barras" title={!sesion?.activa ? 'El inventario está pausado' : !filtro ? 'Selecciona un ambiente o docente' : 'Escanear código de barras'}
+    disabled={!sesion?.activa || !filtro || !puedeAsignar(filtro) || !can('inventarios', 'edit') || eliminando}
+    onClick={() => { if (filtro && sesion?.activa) setScanner({ destino: filtro, campaniaId: sesion.id }); }}
+    sx={{
+      flexShrink: 0, width: 40, height: 40, borderRadius: 1, border: 1, borderColor: 'divider',
+      bgcolor: 'background.paper', boxShadow: 1,
+      '&:hover': { bgcolor: 'action.hover', boxShadow: 2 },
+      '&:active': { boxShadow: 0 },
+    }}><BarcodeScanIcon /></IconButton>;
 
   return (
-    <IntranetListLayout title={`Bienes · ${item.nombre}${esAmbiente ? ` (${item.codigo})` : ''}`} commands={
-      <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1.5} useFlexGap flexWrap="wrap">
-        <Stack gap={0.5} alignItems="flex-start">
-          <MuiLink component={Link} href={inventoryHref(tipo)} underline="hover" variant="body2">
-            Volver a Ambientes
-          </MuiLink>
-          <Typography variant="body2" color="text.secondary">
-            {esAmbiente
-              ? (item.responsables.length ? `Responsables · ${item.responsables.join(', ')}` : 'Sin responsable asignado')
-              : 'Inventario por docente'}
-          </Typography>
-        </Stack>
-        {can('inventarios', 'create') && (
-          <Button variant="outlined" startIcon={<AddIcon />} onClick={() => { setMensaje(''); setFicha({ bien: null }); }}>
+    <IntranetListLayout titleActions={!individual && smartphone ? scanButton : undefined} title={ambiente ? (
+      <Stack direction="row" alignItems="center" gap={2} useFlexGap flexWrap="wrap">
+        <IntranetDocumentTitle title={titulo} />
+        <Typography variant="h4" component="h1" sx={{ lineHeight: 1.1 }}>
+          {titulo}
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ display: 'none', '@media (min-width: 900px)': { display: 'block' } }}>
+          {ambiente.responsables.length ? `Responsables · ${ambiente.responsables.join(', ')}` : 'Sin responsable asignado'}
+        </Typography>
+      </Stack>
+    ) : titulo} commands={
+      <Stack direction="row" alignItems="center" gap={1.5} useFlexGap flexWrap="wrap">
+        {!individual && <Autocomplete
+            options={opciones} value={filtro} disabled={eliminando} clearText="Todos" openText="Abrir" closeText="Cerrar" noOptionsText="Sin coincidencias"
+            getOptionKey={option => `${option.tipo}:${option.inventarioId}`}
+            isOptionEqualToValue={(a, b) => a.tipo === b.tipo && a.inventarioId === b.inventarioId}
+            onChange={(_, value) => {
+              setFiltro(value);
+              setPagina(null); setRowCount(0); cambiarPagina([null]);
+            }}
+            sx={{ width: { xs: '100%', sm: 470 }, maxWidth: { xs: '100%', sm: 'calc(100% - 52px)' }, minWidth: 0 }}
+            renderInput={params => <TextField {...params} label="Ambiente/Docente" placeholder="Todos" size="small" />} />}
+        {!individual && !smartphone && scanButton}
+        {!individual && filtro && puedeAsignar(filtro) && can('inventarios', 'create') && <Button variant="outlined" disabled={cargando || eliminando} startIcon={<AddIcon />} onClick={() => { setMensaje(''); setFicha({ bien: null }); }}>Nuevo bien</Button>}
+        {individual && can('inventarios', 'create') && tipo && inventarioId && (
+          <Button variant="outlined" disabled={cargando || eliminando} startIcon={<AddIcon />} onClick={() => { setMensaje(''); setFicha({ bien: null }); }}>
             Nuevo bien
           </Button>
         )}
       </Stack>
     }>
       <Stack gap={1.5}>
+        {sessionError && <Alert severity="warning" action={<Button onClick={() => void reloadSesion()}>Reintentar</Button>}>{sessionError}</Alert>}
+        {sesion?.id && <Typography variant="body2" color="text.secondary" sx={{ px: 1 }}>Inventario {sesion.numero} · {sesion.activa ? 'En curso' : 'Pausado'} · Los bienes en gris están pendientes de verificar.</Typography>}
         {mensaje && <AutoDismissAlert severity="success" onClose={() => setMensaje('')}>{mensaje}</AutoDismissAlert>}
+        {eliminando && <LinearProgress aria-label="Eliminando bien" />}
         {error && (
           <Alert severity="error" action={<Button color="inherit" onClick={() => cambiarPagina([null])}>Recargar bienes</Button>}>
             {error}
           </Alert>
         )}
-        <IntranetDataGrid
-          aria-label="Bienes asignados"
-          rows={pagina?.bienes ?? emptyBienes}
-          columns={columns}
-          loading={cargando}
-          sx={{ minHeight: 180 }}
-          paginationMode="server"
-          paginationModel={{ page, pageSize: bienesPageSize }}
-          onPaginationModelChange={paginar}
-          rowCount={rowCount}
-          pageSizeOptions={[bienesPageSize]}
-          disableColumnSorting
-          disableColumnFilter
-          localeText={{ ...localeGrid, noRowsLabel: error ? 'No se pudieron cargar los bienes.' : 'Aún no hay bienes asignados a este inventario.' }}
-        />
+        <Box ref={tableRef} sx={{ width: '100%', minWidth: 0 }}>
+          <IntranetDataGrid
+            aria-label="Bienes asignados"
+            rows={pagina?.bienes ?? emptyBienes}
+            getRowId={row => individual ? row.id : row.ruta}
+            columns={columns}
+            loading={cargando}
+            columnVisibilityModel={columnVisibility}
+            onColumnVisibilityModelChange={model => setVisibility(previous => ({
+              ...model, codigoInterno: smartphone ? previous.codigoInterno !== false : model.codigoInterno !== false,
+            }))}
+            disableVirtualization={smartphone}
+            rowHeight={48}
+            getRowClassName={({ row }) => sesion?.id && row.inventarioCampaniaId !== sesion.id ? 'inventario-pendiente' : ''}
+            sx={{
+              minHeight: 180,
+              '& .inventario-pendiente': { opacity: 0.45 },
+              '& .MuiDataGrid-cell[data-field="denominacion"]': { alignItems: 'flex-start', ...(smartphone ? { py: '1px' } : {}) },
+              '& .MuiDataGrid-cell[data-field="miniatura"]': { padding: '1px 3px 1px 2px' },
+              '& .MuiDataGrid-columnHeader[data-field="miniatura"]': { pl: '2px', pr: '3px' },
+              '& .MuiDataGrid-cell[data-field="actions"]': { px: '5px' },
+              ...(smartphone ? {
+                '& .MuiDataGrid-cell[data-field="denominacion"], & .MuiDataGrid-columnHeader[data-field="denominacion"]': { px: '5px' },
+                '& .MuiDataGrid-cell[data-field="denominacion"] .MuiDataGrid-cellContent': {
+                  fontSize: '13px', lineHeight: '15px', WebkitLineClamp: 3, maxHeight: '45px',
+                },
+                '& .MuiDataGrid-cell[data-field="actions"], & .MuiDataGrid-columnHeader[data-field="actions"]': {
+                  position: 'sticky', right: 0, zIndex: 2, px: '5px', bgcolor: 'background.paper', boxShadow: '-3px 0 6px rgba(0, 0, 0, 0.12)',
+                },
+                '& .MuiDataGrid-columnHeader[data-field="actions"]': { zIndex: 3 },
+              } : {}),
+            }}
+            paginationMode="server"
+            paginationModel={{ page, pageSize }}
+            onPaginationModelChange={paginar}
+            rowCount={rowCount}
+            disableColumnSorting
+            disableColumnFilter
+            localeText={{ ...localeGrid, noRowsLabel: error ? 'No se pudieron cargar los bienes.' : 'Aún no hay bienes asignados.' }}
+          />
+        </Box>
+        <Menu anchorEl={menu?.anchor} open={Boolean(menu)} onClose={() => setMenu(null)} disableScrollLock>
+          <MenuItem disabled={cargando || eliminando || !menu || !puedeEditarBien(menu.bien)} onClick={() => {
+            if (!menu || cargando || eliminando || !can('inventarios', 'edit')) return;
+            setMensaje(''); setFicha({ bien: menu.bien }); setMenu(null);
+          }}>Editar</MenuItem>
+          <MenuItem disabled={cargando || eliminando || !menu || !puedeEditarBien(menu.bien)} onClick={() => { if (menu) void quitar(menu.bien); }}>Quitar del ambiente</MenuItem>
+          <MenuItem onClick={() => { if (menu) setHistorial(menu.bien); setMenu(null); }}>Transferencias de salida y entrada</MenuItem>
+          <MenuItem disabled={cargando || eliminando || !can('inventarios', 'delete') || Boolean(catalogo.acceso?.soloBienes)} onClick={() => {
+            if (menu) void eliminar(menu.bien);
+          }}>Eliminar</MenuItem>
+        </Menu>
+        {scanner && sesion && <InventarioScanner destino={scanner.destino} sesion={{ ...sesion, id: scanner.campaniaId, activa: sesion.activa && sesion.id === scanner.campaniaId }} onClose={() => setScanner(null)} onChanged={() => cambiarPagina([null])} />}
+        {historial && <TransferenciasBien bien={historial} onClose={() => setHistorial(null)} />}
         {ficha && (
-          <FichaBienDialog ambientes={ambientes} ambienteInicial={esAmbiente ? item.id : ''} bien={ficha.bien}
-            soloLectura={Boolean(ficha.bien) && !can('inventarios', 'edit')} onClose={() => setFicha(null)} onSave={guardar} />
+          <FichaBienDialog asignaciones={ficha.bien && !puedeEditarBien(ficha.bien) ? opciones : opciones.filter(puedeAsignar)} asignacionInicial={{ tipo: ficha.bien?.tipoInventario ?? tipo ?? filtro!.tipo, inventarioId: ficha.bien?.inventarioId ?? inventarioId ?? filtro!.inventarioId }} bien={ficha.bien}
+            soloLectura={Boolean(ficha.bien) && !puedeEditarBien(ficha.bien!)} onClose={() => setFicha(null)} onSave={guardar} />
         )}
       </Stack>
     </IntranetListLayout>
   );
 }
 
-export default function InventariosClient() {
+export default function InventariosClient({ bienesInstitucion = false, comunes = false }: { bienesInstitucion?: boolean; comunes?: boolean }) {
+  useEffect(() => {
+    if (!bienesInstitucion) return;
+    const preventInstallPrompt = (event: Event) => event.preventDefault();
+    window.addEventListener('beforeinstallprompt', preventInstallPrompt);
+    return () => window.removeEventListener('beforeinstallprompt', preventInstallPrompt);
+  }, [bienesInstitucion]);
   const params = useSearchParams();
-  const tipo = params.get('tipo') === 'docente' ? 'docente' : 'ambiente';
+  const tipo = comunes ? 'comun' : params.get('tipo') === 'docente' ? 'docente' : 'ambiente';
   const seleccionado = params.get('inventario');
   const { can, loading } = useIntranetPermissions();
   const puedeVer = can('inventarios', 'view');
@@ -356,21 +547,21 @@ export default function InventariosClient() {
     let activo = true;
     setError('');
     listCatalogo().then(
-      ({ data }) => { if (activo) setCatalogo(data); },
+      ({ data }) => { if (activo) setCatalogo({ ...data, comunes: data.comunes ?? [] }); },
       e => { if (activo) setError(errorMessage(e, 'No se pudo cargar el catálogo de inventarios.')); },
     );
     return () => { activo = false; };
   }, [puedeVer, recarga]);
 
-  const item = (tipo === 'ambiente' ? catalogo?.ambientes : catalogo?.docentes)?.find(row => row.id === seleccionado);
+  const item = (tipo === 'ambiente' ? catalogo?.ambientes : tipo === 'comun' ? catalogo?.comunes : catalogo?.docentes)?.find(row => row.id === seleccionado);
 
   if (loading || !puedeVer || !catalogo) {
     return (
-      <IntranetListLayout title={seleccionado ? 'Bienes' : 'Ambientes'} showToolbar={false}>
+      <IntranetListLayout title={bienesInstitucion || seleccionado ? 'Bienes' : comunes ? 'Comunes' : 'Ambientes'} showToolbar={false}>
         {loading || (puedeVer && !error) ? (
           <LinearProgress aria-label={loading ? 'Cargando permisos' : 'Cargando catálogo'} />
         ) : !puedeVer ? (
-          <Alert severity="warning">Tu rol no tiene permiso para ver Ambientes.</Alert>
+          <Alert severity="warning">Tu rol no tiene permiso para ver Inventarios.</Alert>
         ) : (
           <Alert severity="error" action={
             <Button color="inherit" onClick={() => { setError(''); setRecarga(previous => previous + 1); }}>Reintentar</Button>
@@ -382,21 +573,22 @@ export default function InventariosClient() {
     );
   }
 
+  if (bienesInstitucion) return <Inventario key="bienes-institucion" catalogo={catalogo} />;
+  if (catalogo.acceso?.soloBienes) return <IntranetListLayout title="Inventarios" showToolbar={false}><Alert severity="info" action={<Button component={Link} href="/intranet/bienes">Abrir Bienes</Button>}>Administra el inventario desde la vista Bienes.</Alert></IntranetListLayout>;
+
   if (item) {
-    return <Inventario key={`${tipo}:${item.id}`} tipo={tipo} item={item} ambientes={catalogo.ambientes} />;
+    return <Inventario key={`${tipo}:${item.id}`} inventario={{ tipo, item }} catalogo={catalogo} />;
   }
 
   if (seleccionado) {
     return (
-      <IntranetListLayout title="Bienes" commands={
-        <MuiLink component={Link} href={inventoryHref(tipo)} underline="hover" variant="body2">
-          Volver a Ambientes
-        </MuiLink>
-      }>
+      <IntranetListLayout title="Bienes">
         <Alert severity="warning">El inventario seleccionado no existe.</Alert>
       </IntranetListLayout>
     );
   }
+
+  if (tipo === 'comun') return <Comunes catalogo={catalogo} onChanged={() => setRecarga(value => value + 1)} />;
 
   return <Catalogo key={tipo} tipo={tipo} catalogo={catalogo} error={error} onChanged={() => setRecarga(value => value + 1)} />;
 }

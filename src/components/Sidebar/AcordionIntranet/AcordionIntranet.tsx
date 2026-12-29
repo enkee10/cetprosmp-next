@@ -27,6 +27,7 @@ import FactoryIcon from '@mui/icons-material/Factory';
 import FamilyRestroomIcon from '@mui/icons-material/FamilyRestroom';
 import LockPersonIcon from '@mui/icons-material/LockPerson';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
+import LocalOfferOutlinedIcon from '@mui/icons-material/LocalOfferOutlined';
 import MenuBookIcon from '@mui/icons-material/MenuBook';
 import PeopleIcon from '@mui/icons-material/People';
 import PsychologyIcon from '@mui/icons-material/Psychology';
@@ -42,6 +43,7 @@ import FullCustomAccordion, {
 
 export type IntranetMenuItem = {
   id: string;
+  permission?: string;
   title: string;
   path: string;
   icon: React.ReactNode;
@@ -143,6 +145,9 @@ export const menuSections: IntranetMenuSection[] = [
     icon: <Inventory2OutlinedIcon />,
     items: [
       { id: 'inventarios', title: 'Ambientes', path: '/intranet/inventarios', icon: <BusinessIcon /> },
+      { id: 'inventarios-comunes', permission: 'inventarios', title: 'Comunes', path: '/intranet/comunes', icon: <Inventory2OutlinedIcon /> },
+      { id: 'inventarios-bienes', permission: 'inventarios', title: 'Bienes', path: '/intranet/bienes', icon: <Inventory2OutlinedIcon /> },
+      { id: 'inventarios-etiquetas', permission: 'inventarios', title: 'Etiquetas', path: '/intranet/etiquetas', icon: <LocalOfferOutlinedIcon /> },
     ],
   },
   {

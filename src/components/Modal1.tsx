@@ -25,6 +25,7 @@ interface Modal1Props {
   maxWidth?: number | 'sm' | 'md' | 'lg' | (string & {});
   disableAutoFocus?: boolean;
   disableEnforceFocus?: boolean;
+  closeOnlyWithButton?: boolean;
 }
 
 const MODAL_WIDTH_PRESETS = {
@@ -41,6 +42,7 @@ export default function Modal1({
   maxWidth = 1000,
   disableAutoFocus = false,
   disableEnforceFocus = false,
+  closeOnlyWithButton = false,
 }: Modal1Props) {
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
@@ -187,7 +189,7 @@ export default function Modal1({
     <Dialog
       open={open}
       onClose={(_event, reason) => {
-        if (reason === 'backdropClick') return;
+        if (closeOnlyWithButton || reason === 'backdropClick') return;
         onClose();
       }}
       keepMounted

@@ -53,7 +53,7 @@ export function useIntranetPermissions() {
   const filterSections = useCallback((sections: IntranetMenuSection[]) => {
     if (isSuperUser) return sections;
     if (loading) return [];
-    return sections.map(section => ({ ...section, items: section.items.filter(item => can(item.id, 'view')) }))
+    return sections.map(section => ({ ...section, items: section.items.filter(item => can(item.permission ?? item.id, 'view')) }))
       .filter(section => section.items.length > 0);
   }, [can, isSuperUser, loading]);
   return { can, filterSections, isSuperUser, loading, permissions };

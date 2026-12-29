@@ -42,7 +42,6 @@ const SHOW_STUDENT_AVATAR_IN_CERTIFICATES_KEY =
   "visualizaciones.visualizarAvatarEstudianteCertificados";
 const SHOW_STUDENT_AVATAR_IN_TITLES_KEY =
   "visualizaciones.visualizarAvatarEstudianteTitulos";
-const TITLE_HISTORY_FIRST_SEMESTER = "2025-1";
 
 type ReportInput = {
   tipoDocumento?: unknown;
@@ -312,6 +311,7 @@ type CertificadoTituloRow = {
   dni: string;
   grupoModuloNombre: string;
   moduloNombre: string;
+  programaNombre?: string;
   programaPlanNombre?: string;
   semestreIds?: number[];
   grupoModuloIds?: number[];
@@ -2975,24 +2975,10 @@ async function buildCertificadoTituloRows(titulo = false) {
         grupoModulo: ReporteGrupoModuloOption | null;
       }>;
     }, { sinEfsrt: boolean; titulo: boolean }>(certificateOptionsQuery(), { variables: { sinEfsrt, titulo } }),
-    getConfiguredSemestreConsultaIds(),
+    titulo ? Promise.resolve([]) : getConfiguredSemestreConsultaIds(),
   ]);
   const semestres = response.data.semestres ?? [];
   const allowedSemestreIds = semestreConsultaIds.length > 0 ? new Set(semestreConsultaIds) : null;
-  if (titulo && allowedSemestreIds) {
-    const periods = semestres
-      .map(semestre => ({ id: semestre.id, title: cleanText(semestre.titulo) }))
-      .filter(period => /^\d{4}-[12]$/.test(period.title));
-    const firstConfiguredPeriod = periods
-      .filter(period => allowedSemestreIds.has(period.id))
-      .map(period => period.title)
-      .sort()[0];
-    for (const period of periods) {
-      if (firstConfiguredPeriod && period.title >= TITLE_HISTORY_FIRST_SEMESTER && period.title < firstConfiguredPeriod) {
-        allowedSemestreIds.add(period.id);
-      }
-    }
-  }
 
   const candidates = [...(response.data.efsrtPppEstudiantes ?? [])];
   const existingPairs = new Set(candidates.map(item => `${item.grupoModuloId}:${item.moduloEstudianteId}`));
@@ -3078,7 +3064,7 @@ function groupTitleRows(rows: CertificadoTituloRow[], candidates: EligibleDocume
     group.groups.add(row.grupoModuloId);
     const latest = compare.compare(row.semestreTitulo ?? "", group.row.semestreTitulo ?? "");
     if (!plans.has(key) || latest > 0 || (latest === 0 && row.grupoModuloId < group.row.grupoModuloId)) {
-      group.row = { ...row, programaPlanNombre: `${programmeName} - ${planName}` };
+      group.row = { ...row, programaNombre: programmeName, programaPlanNombre: `${programmeName} - ${planName}` };
     }
     plans.set(key, group);
   }

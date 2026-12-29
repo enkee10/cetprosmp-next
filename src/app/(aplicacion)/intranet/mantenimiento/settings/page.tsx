@@ -23,6 +23,7 @@ import NumbersIcon from '@mui/icons-material/Numbers';
 import SaveIcon from '@mui/icons-material/Save';
 import { httpsCallable } from 'firebase/functions';
 import IntranetListLayout from '@/components/intranet/IntranetListLayout';
+import InventarioSettings from '@/components/intranet/inventarios/InventarioSettings';
 import MultiSelectWithActions from '@/components/intranet/MultiSelectWithActions';
 import { functions } from '@/lib/firebase';
 import { AppSettings, defaultAppSettings, useAppSettings } from '@/hooks/useAppSettings';
@@ -557,6 +558,7 @@ export default function SettingsPage() {
     >
       <Box sx={{ px: 2, pb: 3, maxWidth: 760 }}>
         <Stack spacing={2}>
+          <InventarioSettings canEdit={canEditSettings && !loading && !saving} />
           <Box>
             <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
               General

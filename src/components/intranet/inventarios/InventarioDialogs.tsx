@@ -86,7 +86,7 @@ export function EditarInventarioDialog({ tipo, item, catalogo, onClose, onChange
     finally { setGuardando(false); }
   }
 
-  return <Modal1 open title={nuevo ? 'Registrar Ambiente' : ambiente ? 'Editar Ambiente' : 'Editar docente'} maxWidth="md" onClose={close}>
+  return <Modal1 open title={nuevo ? 'Registrar Ambiente' : ambiente ? 'Editar Ambiente' : 'Editar docente'} maxWidth="sm" onClose={close}>
     <Box component="form" onSubmit={guardar} sx={{ pt: 1.5 }}>
       <Stack gap={2}>
         {error && <Alert severity="error">{error}</Alert>}
@@ -218,7 +218,7 @@ export function TransferirInventarioDialog({ tipo, item, catalogo, onClose, onCh
               checked={seleccionados.size === bienes.length} indeterminate={seleccionados.size > 0 && seleccionados.size < bienes.length}
               disabled={transfiriendo} onChange={(_, checked) => setSeleccionados(new Set(checked ? bienes.map(bien => bien.id) : []))} />} />}
             {bienes.length ? bienes.map(bien => <FormControlLabel key={bien.id} sx={{ display: 'flex', m: 0, py: 0.25 }}
-              label={`${bien.codigoInterno} · ${bien.denominacion}`} control={<Checkbox checked={seleccionados.has(bien.id)} disabled={transfiriendo}
+              label={`${bien.codigoInterno || bien.codigoSaa || 'Sin código'} · ${bien.denominacion}`} control={<Checkbox checked={seleccionados.has(bien.id)} disabled={transfiriendo}
                 onChange={(_, checked) => setSeleccionados(current => {
                   const next = new Set(current); if (checked) next.add(bien.id); else next.delete(bien.id); return next;
                 })} />} />)

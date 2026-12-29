@@ -10,13 +10,16 @@ export function useIntranetMenuSections(sourceSections: IntranetMenuSection[] = 
   const { user } = useAuth();
   const { filterSections, loading, isSuperUser } = useIntranetPermissions();
   const isDocente = !isSuperUser && isDocenteRole(user?.role);
+  const soloBienes = !isSuperUser && (isDocenteRole(user?.role) || Number(user?.role) === 6);
   const sections = useMemo(() => {
     const filtered = filterSections(sourceSections);
-    if (!isDocente) return filtered;
+    const scoped = soloBienes ? filtered.map(section => section.id === 'inventarios'
+      ? { ...section, items: section.items.filter(item => item.id === 'inventarios-bienes') } : section) : filtered;
+    if (!isDocente) return scoped;
     // The menu needs only permissions. Group/module data belongs to each screen.
-    return filtered.map(section => ({ ...section, items: section.items.map(item =>
+    return scoped.map(section => ({ ...section, items: section.items.map(item =>
       item.id === 'estructura-academica' ? { ...item, path: '/intranet/estructura-academica-docente' } : item),
     }));
-  }, [filterSections, sourceSections, isDocente]);
+  }, [filterSections, sourceSections, isDocente, soloBienes]);
   return { sections, loading };
 }

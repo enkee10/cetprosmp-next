@@ -1,0 +1,17 @@
+{
+  "id": "/intranet/bienes",
+  "name": "Bienes - CETPRO SMP",
+  "short_name": "Bienes",
+  "description": "Inventario de bienes del CETPRO San Martín de Porres",
+  "lang": "es-PE",
+  "start_url": "/intranet/bienes",
+  "scope": "/intranet/bienes",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#164863",
+  "prefer_related_applications": false,
+  "icons": [
+    { "src": "/bienes/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/bienes/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

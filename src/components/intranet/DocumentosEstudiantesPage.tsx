@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Box,
   Button,
+  Checkbox,
   CircularProgress,
   Dialog,
   DialogActions,
@@ -16,12 +17,12 @@ import {
   DialogContentText,
   DialogTitle,
   FormControl,
+  FormControlLabel,
   IconButton,
   InputLabel,
   Link,
   Menu,
   MenuItem,
-  Paper,
   Select,
   Stack,
   TextField,
@@ -35,14 +36,13 @@ import DescriptionIcon from '@mui/icons-material/Description';
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
-import SchoolIcon from '@mui/icons-material/School';
 import TableChartIcon from '@mui/icons-material/TableChart';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import { GridColDef, GridRowId, GridRowSelectionModel } from '@mui/x-data-grid';
 import { httpsCallable } from 'firebase/functions';
 import FormLoadingOverlay from '@/components/FormLoadingOverlay';
 import AutoDismissAlert from '@/components/intranet/AutoDismissAlert';
-import IntranetDocumentTitle from '@/components/intranet/IntranetDocumentTitle';
+import IntranetListLayout from '@/components/intranet/IntranetListLayout';
 import IntranetDataGrid from '@/components/intranet/IntranetDataGrid';
 import MultiSelectWithActions from '@/components/intranet/MultiSelectWithActions';
 import { functions } from '@/lib/firebase';
@@ -101,7 +101,10 @@ type CertificadoTituloRow = {
   dni?: string | null;
   grupoModuloNombre: string;
   moduloNombre: string;
+  programaNombre?: string;
   programaPlanNombre?: string;
+  programaSemestreNombre?: string;
+  tituloAnterior?: boolean;
   semestreIds?: number[];
   documentoKey?: string;
   promedioFinal: number | null;
@@ -170,6 +173,10 @@ function getTitlePlanId(rowId: string) {
   return rowId.split(':')[2];
 }
 
+function normalizeSemestreTitulo(value?: string | null) {
+  return (value ?? '').trim().replace(/^(\d{2})-([12])$/, '20$1-$2');
+}
+
 export default function DocumentosEstudiantesPage({ diplomas = false }: { diplomas?: boolean }) {
   const pageTitle = diplomas ? 'Diplomas' : 'Certificados y Titulos';
   const permission = diplomas ? 'diplomas' : 'certificados-titulos';
@@ -189,10 +196,8 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
   const [loadedTipoDocumento, setLoadedTipoDocumento] = useState<TipoDocumento | null>(null);
   const optionsRequest = useRef(0);
   const titleRegistrationSuggestion = useRef<number | null>(null);
-  const [currentSemestreIds, setCurrentSemestreIds] = useCurrentSemestresFilter();
-  const [titleSemestreIds, setTitleSemestreIds] = useState<number[]>([]);
-  const semestreIds = tipoDocumento === 'titulo' ? titleSemestreIds : currentSemestreIds;
-  const allSemestreIds = useMemo(() => semestres.map((semestre) => semestre.id), [semestres]);
+  const [semestreIds, setCurrentSemestreIds] = useCurrentSemestresFilter();
+  const [mostrarTitulosAnteriores, setMostrarTitulosAnteriores] = useState(false);
   const [grupoModuloIds, setGrupoModuloIds] = useState<number[]>([]);
   const [planIds, setPlanIds] = useState<string[]>([]);
   const [selectionModel, setSelectionModel] = useState<GridRowSelectionModel>(createEmptySelectionModel);
@@ -263,7 +268,7 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
     setSelectionModel(createEmptySelectionModel());
     setSelectionOrder([]);
     setRegistrationEdit(null);
-  }, [tipoDocumento, semestreIds, grupoModuloIds, planIds]);
+  }, [tipoDocumento, semestreIds, grupoModuloIds, planIds, mostrarTitulosAnteriores]);
 
   const filteredGrupoModulos = useMemo(() => {
     if (!semestreIds.length) return grupoModulos;
@@ -271,7 +276,7 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
   }, [grupoModulos, semestreIds]);
 
   const studentsInSemesters = useMemo(() => (loadedTipoDocumento === tipoDocumento ? estudiantes ?? [] : [])
-    .filter(item => !semestreIds.length || (item.semestreIds ?? [item.semestreId]).some(id => id != null && semestreIds.includes(id))),
+    .filter(item => tipoDocumento === 'titulo' || !semestreIds.length || (item.semestreIds ?? [item.semestreId]).some(id => id != null && semestreIds.includes(id))),
   [estudiantes, loadedTipoDocumento, semestreIds, tipoDocumento]);
 
   const programOptions = useMemo(() => {
@@ -300,6 +305,9 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
 
   const rows = useMemo<CertificadoTituloRow[]>(() => {
     const orderById = new Map(selectionOrder.map((id, index) => [id, index + 1]));
+    const semestreById = new Map(semestres.map(semestre => [semestre.id, semestre]));
+    const grupoModuloById = new Map(grupoModulos.map(grupo => [grupo.id, grupo]));
+    const semestreActualTitulo = normalizeSemestreTitulo(semestreById.get(currentSemestreId ?? 0)?.titulo);
     return studentsInSemesters
       .filter(item => tipoDocumento === 'titulo'
         ? !planIds.length || planIds.includes(getTitlePlanId(item.id))
@@ -308,8 +316,21 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
         const documentKey = item.documentoKey ?? item.id;
         const documento = documentoByKey.get(documentKey) ?? null;
         const resolucion = tipoDocumento === 'titulo' ? resolucionByKey.get(documentKey) ?? null : null;
+        const tituloGenerado = tipoDocumento === 'titulo' && Boolean(documento?.generadoEn
+          || documento?.pdfUrl || documento?.pdfPath || documento?.excelUrl || documento?.excelPath);
+        const semestreId = (tituloGenerado && documento ? grupoModuloById.get(documento.grupoModuloId)?.semestreId : null) ?? item.semestreId;
+        const semestreTitulo = normalizeSemestreTitulo((tituloGenerado ? documento?.semestreCodigo : null)
+          || semestreById.get(semestreId ?? 0)?.titulo || item.semestreTitulo || item.semestreCodigo);
+        const tituloSemestreActual = semestreActualTitulo && semestreTitulo
+          ? semestreTitulo === semestreActualTitulo : semestreId === currentSemestreId;
+        const tituloAnterior = tituloGenerado && Boolean(semestreActualTitulo && semestreTitulo
+          && semestreTitulo.localeCompare(semestreActualTitulo, 'es', { numeric: true }) < 0);
         return {
           ...item,
+          programaSemestreNombre: [item.programaNombre || item.programaPlanNombre || item.moduloNombre, semestreTitulo].filter(Boolean).join(' - '),
+          tituloGenerado,
+          tituloSemestreActual,
+          tituloAnterior,
           selectionOrder: orderById.get(item.id) ?? null,
           documento,
           resolucion,
@@ -320,8 +341,10 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
           generado: Boolean(documento?.pdfUrl && documento?.excelUrl && (tipoDocumento !== 'titulo' || (resolucion?.pdfUrl && resolucion?.excelUrl))),
           generadoEnText: formatDateTime(documento?.generadoEn),
         };
-      });
-  }, [documentoByKey, grupoModuloIds, planIds, resolucionByKey, selectionOrder, studentsInSemesters, tipoDocumento]);
+      })
+      .filter(row => tipoDocumento !== 'titulo' || !row.tituloGenerado || row.tituloSemestreActual
+        || (mostrarTitulosAnteriores && row.tituloAnterior));
+  }, [currentSemestreId, documentoByKey, grupoModuloIds, grupoModulos, mostrarTitulosAnteriores, planIds, resolucionByKey, selectionOrder, semestres, studentsInSemesters, tipoDocumento]);
 
   const selectedRows = useMemo(
     () => selectionOrder.map((id) => rows.find((row) => row.id === id)).filter((row): row is CertificadoTituloRow => Boolean(row)),
@@ -535,10 +558,16 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
         )
       ),
     },
-    ...(!diplomas ? [{ field: 'dni', headerName: 'DNI', width: 110 }] : []),
+    ...(!diplomas ? [{
+      field: 'dni', headerName: 'DNI',
+      width: 100,
+      minWidth: 100,
+      maxWidth: 100,
+      resizable: false,
+    }] : []),
     {
-      field: tipoDocumento === 'titulo' ? 'programaPlanNombre' : 'grupoModuloNombre',
-      headerName: tipoDocumento === 'titulo' ? 'Programa y plan de estudios' : 'Grupo-modulo',
+      field: tipoDocumento === 'titulo' ? 'programaSemestreNombre' : 'grupoModuloNombre',
+      headerName: tipoDocumento === 'titulo' ? 'Programa - Semestre' : 'Grupo-modulo',
       minWidth: 300,
       flex: 1,
       renderCell: (params) => (
@@ -560,7 +589,10 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
     ...(!diplomas ? [{
       field: 'codigoInstitucional',
       headerName: 'Registro',
-      width: tipoDocumento === 'titulo' && canEdit ? 263 : 175,
+      width: tipoDocumento === 'titulo' ? 120 : 175,
+      minWidth: tipoDocumento === 'titulo' ? 120 : undefined,
+      maxWidth: tipoDocumento === 'titulo' ? 120 : undefined,
+      resizable: tipoDocumento === 'titulo' ? false : undefined,
       valueFormatter: (value: string | null, row: CertificadoTituloRow) =>
         value ?? (row.documento ? 'Sin código registrado' : ''),
       renderCell: ({ row, formattedValue }: { row: CertificadoTituloRow; formattedValue?: string }) => {
@@ -640,29 +672,16 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
 
   if (!permissionsLoading && !canView) {
     return (
-      <Box sx={{ maxWidth: 1100, mx: 'auto' }}>
+      <IntranetListLayout title={pageTitle} showToolbar={false}>
         <AutoDismissAlert severity="info">No tienes permiso para ver este apartado.</AutoDismissAlert>
-      </Box>
+      </IntranetListLayout>
     );
   }
 
   return (
-    <Box sx={{ maxWidth: 1240, mx: 'auto', display: 'flex', flexDirection: 'column', gap: 2 }}>
-      <IntranetDocumentTitle title={pageTitle} />
-      <Stack direction="row" spacing={1.25} alignItems="center">
-        <SchoolIcon color="primary" />
-        <Typography variant="h5" sx={{ fontWeight: 700 }}>
-          {pageTitle}
-        </Typography>
-      </Stack>
-
-      <AutoDismissAlert message={message} severity={messageSeverity} />
-      {selectedHasMissingDocuments && selectedRows.length > 0 ? (
-        <AutoDismissAlert severity="info">La descarga multiple se habilita solo cuando todos los seleccionados ya tienen documento generado.</AutoDismissAlert>
-      ) : null}
-
-      <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 2, bgcolor: 'background.paper' }}>
-        <Stack direction={{ xs: 'column', lg: 'row' }} spacing={1.5} alignItems={{ xs: 'stretch', lg: 'center' }}>
+    <IntranetListLayout title={pageTitle} message={message} messageSeverity={messageSeverity} commands={
+      <Stack spacing={1.25}>
+        <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
           {!diplomas && <FormControl size="small" sx={{ minWidth: 170 }}>
             <InputLabel id="tipo-documento-label">Documento</InputLabel>
             <Select
@@ -677,16 +696,17 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
             </Select>
           </FormControl>}
 
-          <MultiSelectWithActions
+          {tipoDocumento === 'titulo' ? <FormControlLabel
+            label="Anteriores"
+            control={<Checkbox checked={mostrarTitulosAnteriores}
+              onChange={event => setMostrarTitulosAnteriores(event.target.checked)}
+              disabled={loadingOptions || generationInProgress || savingRegistration} />}
+          /> : <MultiSelectWithActions
             label="Semestres"
             labelId="semestres-label"
-            value={tipoDocumento === 'titulo' && !semestreIds.length ? allSemestreIds : semestreIds}
+            value={semestreIds}
             onChange={(nextIds) => {
-              if (tipoDocumento === 'titulo') {
-                setTitleSemestreIds(nextIds.length === allSemestreIds.length ? [] : nextIds);
-              } else {
-                setCurrentSemestreIds(nextIds);
-              }
+              setCurrentSemestreIds(nextIds);
               setGrupoModuloIds([]);
               setPlanIds([]);
             }}
@@ -694,13 +714,11 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
               value: semestre.id,
               label: semestre.titulo || `Semestre ${semestre.id}`,
             }))}
-            renderValue={(selected) => tipoDocumento === 'titulo' && selected.length === allSemestreIds.length
-              ? 'Todos'
-              : renderSelectedNames(selected, semestres)}
+            renderValue={(selected) => renderSelectedNames(selected, semestres)}
             disabled={loadingOptions}
             sx={{ width: 100, minWidth: 100, maxWidth: 100 }}
             MenuProps={selectMenuProps}
-          />
+          />}
 
           {tipoDocumento === 'titulo' ? <MultiSelectWithActions
             label="Programa"
@@ -710,7 +728,7 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
             options={programOptions.map(({ id, nombre }) => ({ value: id, label: nombre }))}
             renderValue={(selected) => renderSelectedNames(selected, programOptions)}
             disabled={loadingOptions}
-            sx={{ minWidth: 280, flex: 1 }}
+            sx={{ width: { xs: '100%', md: 470 }, minWidth: 0, maxWidth: '100%' }}
             MenuProps={selectMenuProps}
           /> : <MultiSelectWithActions
             label="Grupo-modulo"
@@ -723,7 +741,7 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
             }))}
             renderValue={(selected) => renderSelectedNames(selected, filteredGrupoModulos)}
             disabled={loadingOptions}
-            sx={{ minWidth: 280, flex: 1 }}
+            sx={{ width: { xs: '100%', md: 470 }, minWidth: 0, maxWidth: '100%' }}
             MenuProps={selectMenuProps}
           />}
 
@@ -776,36 +794,40 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
           </Menu>
         </Stack>
 
-        <Typography variant="caption" sx={{ display: 'block', mt: 1.25, color: 'text.secondary' }}>
+        <Typography variant="caption" color="text.secondary">
           {rows.length} estudiantes aprobados
           {!diplomas && selectedRows.length > 0 && (
             <> · {selectedRows.length} {selectedRows.length === 1 ? 'seleccionado' : 'seleccionados'}</>
           )}
         </Typography>
-      </Paper>
+      </Stack>
+    }>
+      {selectedHasMissingDocuments && selectedRows.length > 0 ? (
+        <AutoDismissAlert severity="info" containerSx={{ px: 2, py: 1 }}>La descarga multiple se habilita solo cuando todos los seleccionados ya tienen documento generado.</AutoDismissAlert>
+      ) : null}
 
-      <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper', overflow: 'hidden' }}>
-        <IntranetDataGrid
-          rows={rows}
-          columns={columns}
-          getRowHeight={getRowHeight}
-          checkboxSelection
-          keepNonExistentRowsSelected={!diplomas}
-          disableRowSelectionExcludeModel={!diplomas}
-          loading={loadingOptions}
-          rowSelectionModel={selectionModel}
-          onRowSelectionModelChange={handleSelectionChange}
-          onCellDoubleClick={({ field, row }) => {
-            if (field !== 'codigoInstitucional' || tipoDocumento !== 'titulo' || !canEdit
-              || savingRegistration || generationInProgress || deletingCertificate || registrationEdit?.rowId === row.id) return;
-            const previous = row.codigoInstitucional?.match(/^\d+/)?.[0];
-            const draft = previous && Number(previous) > 0 ? previous : String(titleRegistrationSuggestion.current ?? '');
-            setRegistrationEdit({ rowId: row.id, draft });
-          }}
-          getRowId={(row) => row.id}
-          initialState={{ pagination: { paginationModel: { page: 0, pageSize: 30 } } }}
-        />
-      </Paper>
+      <IntranetDataGrid
+        rows={rows}
+        columns={columns}
+        getRowClassName={({ row }) => row.tituloAnterior ? 'titulo-semestre-anterior' : ''}
+        sx={{ '& .titulo-semestre-anterior': { color: 'primary.main' } }}
+        getRowHeight={getRowHeight}
+        checkboxSelection
+        keepNonExistentRowsSelected={!diplomas}
+        disableRowSelectionExcludeModel={!diplomas}
+        loading={loadingOptions}
+        rowSelectionModel={selectionModel}
+        onRowSelectionModelChange={handleSelectionChange}
+        onCellDoubleClick={({ field, row }) => {
+          if (field !== 'codigoInstitucional' || tipoDocumento !== 'titulo' || !canEdit
+            || savingRegistration || generationInProgress || deletingCertificate || registrationEdit?.rowId === row.id) return;
+          const previous = row.codigoInstitucional?.match(/^\d+/)?.[0];
+          const draft = previous && Number(previous) > 0 ? previous : String(titleRegistrationSuggestion.current ?? '');
+          setRegistrationEdit({ rowId: row.id, draft });
+        }}
+        getRowId={(row) => row.id}
+        initialState={{ pagination: { paginationModel: { page: 0, pageSize: 30 } } }}
+      />
 
       <Menu anchorEl={rowMenuAnchor} open={Boolean(rowMenuAnchor)} onClose={() => setRowMenuAnchor(null)} disableScrollLock>
         <MenuItem disabled={!canGenerate || !activeRow || generationInProgress || savingRegistration} onClick={() => activeRow && void handleGenerate([activeRow])}>
@@ -875,6 +897,6 @@ export default function DocumentosEstudiantesPage({ diplomas = false }: { diplom
         message={diplomas ? 'Generando diplomas...' : tipoDocumento === 'certificado' ? 'Generando certificado...' : 'Generando título y resolución...'}
         variant="fullscreen"
       />
-    </Box>
+    </IntranetListLayout>
   );
 }

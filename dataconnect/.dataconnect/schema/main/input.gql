@@ -38874,6 +38874,10 @@ input UnidadDidactica_Data {
   ✨ Generated from Field `UnidadDidactica`.`unidadesDidacticasEstudiantes_on_unidadDidactica` of type `[UnidadDidacticaEstudiante!]!`
   """
   unidadesDidacticasEstudiantes_on_unidadDidactica: [UnidadDidacticaEstudiante_Data!]
+  """
+  ✨ Generated from Field `UnidadDidactica`.`competenciaUnidadDidactica_on_unidadDidactica` of type `CompetenciaUnidadDidactica`
+  """
+  competenciaUnidadDidactica_on_unidadDidactica: CompetenciaUnidadDidactica_Data
 }
 """
 ✨ Generated filter input type for table 'UnidadDidactica'. This input allows filtering objects using various conditions. Use `_or`, `_and`, and `_not` to compose complex filters.

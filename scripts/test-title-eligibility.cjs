@@ -108,7 +108,7 @@ async function main() {
   const dependencies = {
     dataConnect: { executeGraphql: async (_, { variables }) => {
       optionsSinEfsrt = variables.sinEfsrt;
-      return { data: { semestres: [{ id: 2 }], efsrtPppEstudiantes: candidates, certificadoTituloDocumentos: [] } };
+      return { data: { semestres: [{ id: 1, titulo: '2024-2' }, { id: 2, titulo: '2026-2' }], efsrtPppEstudiantes: candidates, certificadoTituloDocumentos: [] } };
     } },
     getBooleanAppSetting: async () => bypassEfsrt,
     CERTIFICATES_WITHOUT_EFSRT_KEY: certificates.CERTIFICATES_WITHOUT_EFSRT_KEY,
@@ -133,8 +133,15 @@ async function main() {
   const grouped = (await build(true)).estudiantes;
   assert.equal(grouped.length, 1);
   assert.equal(grouped[0].programaPlanNombre, 'Peluquería - Plan 7');
+  assert.equal(grouped[0].programaNombre, 'Peluquería');
   assert.deepEqual(grouped[0].grupoModuloIds.sort((a, b) => a - b), [51, 61]);
   candidates.pop();
+  candidates[0].grupoModulo.grupo = { semestreId: 1, semestre: { titulo: '2024-2' } };
+  const historicalTitles = await build(true);
+  assert.equal(historicalTitles.estudiantes.length, 1, 'Titles include eligible students before the configured semesters');
+  assert.deepEqual(historicalTitles.semestres.map(row => row.id), [1, 2], 'Titles return all semesters');
+  assert(!(await build()).estudiantes.some(row => row.moduloEstudianteId === 12), 'Certificates keep their configured semester restriction');
+  candidates[0].grupoModulo.grupo = { semestreId: 2, semestre: { titulo: '2026-2' } };
   for (const setting of [true, false]) {
     bypassEfsrt = setting;
     history[0].practices[0].promedioFinal = null;

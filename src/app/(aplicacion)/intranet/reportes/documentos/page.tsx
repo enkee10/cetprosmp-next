@@ -6,7 +6,6 @@ import { useCurrentSemestreFilter } from '@/hooks/useCurrentSemestreFilter';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Box,
   Button,
   FormControl,
   IconButton,
@@ -14,12 +13,10 @@ import {
   Link,
   Menu,
   MenuItem,
-  Paper,
   Select,
   Stack,
   Typography,
 } from '@mui/material';
-import ArticleIcon from '@mui/icons-material/Article';
 import DownloadIcon from '@mui/icons-material/Download';
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
@@ -30,7 +27,7 @@ import { GridColDef, GridRowId, GridRowSelectionModel } from '@mui/x-data-grid';
 import { httpsCallable } from 'firebase/functions';
 import FormLoadingOverlay from '@/components/FormLoadingOverlay';
 import AutoDismissAlert from '@/components/intranet/AutoDismissAlert';
-import IntranetDocumentTitle from '@/components/intranet/IntranetDocumentTitle';
+import IntranetListLayout from '@/components/intranet/IntranetListLayout';
 import IntranetDataGrid from '@/components/intranet/IntranetDataGrid';
 import { auth, functions } from '@/lib/firebase';
 import { useIntranetPermissions } from '@/hooks/useIntranetPermissions';
@@ -379,41 +376,21 @@ export default function RegistroAcademicosPage() {
 
   if (!permissionsLoading && !canViewReportes) {
     return (
-      <Box sx={{ maxWidth: 1100, mx: 'auto' }}>
+      <IntranetListLayout title={PAGE_TITLE} showToolbar={false}>
         <AutoDismissAlert severity="info">No tienes permiso para ver este apartado.</AutoDismissAlert>
-      </Box>
+      </IntranetListLayout>
     );
   }
 
   return (
-    <Box sx={{ maxWidth: 1180, mx: 'auto', display: 'flex', flexDirection: 'column', gap: 2 }}>
-      <IntranetDocumentTitle title={PAGE_TITLE} />
-      <Stack direction="row" spacing={1.25} alignItems="center">
-        <ArticleIcon color="primary" />
-        <Typography variant="h5" sx={{ fontWeight: 700 }}>
-          {PAGE_TITLE}
-        </Typography>
-      </Stack>
-
-      <AutoDismissAlert message={message} severity={messageSeverity} />
-      {selectedHasMissingDocuments && selectedRows.length > 0 ? (
-        <AutoDismissAlert severity="info">La descarga multiple se habilita solo cuando todos los seleccionados ya tienen documento generado.</AutoDismissAlert>
-      ) : null}
-
-      <Paper
-        elevation={0}
-        sx={{
-          border: '1px solid',
-          borderColor: 'divider',
-          borderRadius: 1,
-          p: 2,
-          bgcolor: 'background.paper',
-        }}
-      >
+    <IntranetListLayout title={PAGE_TITLE} message={message} messageSeverity={messageSeverity} commands={
+      <Stack spacing={1.25}>
         <Stack
-          direction={{ xs: 'column', md: 'row' }}
+          direction="row"
           spacing={1.5}
-          alignItems={{ xs: 'stretch', md: 'center' }}
+          alignItems="center"
+          flexWrap="wrap"
+          useFlexGap
         >
           <FormControl size="small" sx={{ minWidth: 180 }}>
             <InputLabel id="tipo-documento-label">Documento</InputLabel>
@@ -449,8 +426,6 @@ export default function RegistroAcademicosPage() {
               ))}
             </Select>
           </FormControl>
-
-          <Box sx={{ flex: 1 }} />
 
           <Button
             variant="outlined"
@@ -495,43 +470,36 @@ export default function RegistroAcademicosPage() {
           </Menu>
         </Stack>
 
-        <Typography variant="caption" sx={{ display: 'block', mt: 1.25, color: 'text.secondary' }}>
+        <Typography variant="caption" color="text.secondary">
           {selectedSemestreName ? `${selectedSemestreName} - ${rows.length} grupos-modulo` : 'Selecciona un semestre'}
         </Typography>
-      </Paper>
+      </Stack>
+    }>
+      {selectedHasMissingDocuments && selectedRows.length > 0 ? (
+        <AutoDismissAlert severity="info" containerSx={{ px: 2, py: 1 }}>La descarga multiple se habilita solo cuando todos los seleccionados ya tienen documento generado.</AutoDismissAlert>
+      ) : null}
 
-      <Paper
-        elevation={0}
-        sx={{
-          border: '1px solid',
-          borderColor: 'divider',
-          borderRadius: 1,
-          bgcolor: 'background.paper',
-          overflow: 'hidden',
+      <IntranetDataGrid
+        rows={rows}
+        columns={columns}
+        checkboxSelection
+        loading={loadingOptions}
+        rowSelectionModel={selectionModel}
+        onRowSelectionModelChange={handleSelectionChange}
+        getRowId={(row) => row.id}
+        initialState={{
+          pagination: { paginationModel: { page: 0, pageSize: 30 } },
         }}
-      >
-        <IntranetDataGrid
-          rows={rows}
-          columns={columns}
-          checkboxSelection
-          loading={loadingOptions}
-          rowSelectionModel={selectionModel}
-          onRowSelectionModelChange={handleSelectionChange}
-          getRowId={(row) => row.id}
-          initialState={{
-            pagination: { paginationModel: { page: 0, pageSize: 30 } },
-          }}
-          sx={{
-            '& .MuiDataGrid-cell': {
-              alignItems: 'center',
-              py: 0.75,
-            },
-            '& .MuiDataGrid-cellContent': {
-              alignItems: 'center',
-            },
-          }}
-        />
-      </Paper>
+        sx={{
+          '& .MuiDataGrid-cell': {
+            alignItems: 'center',
+            py: 0.75,
+          },
+          '& .MuiDataGrid-cellContent': {
+            alignItems: 'center',
+          },
+        }}
+      />
 
       <Menu
         anchorEl={rowMenuAnchor}
@@ -582,6 +550,6 @@ export default function RegistroAcademicosPage() {
         message={tipoDocumento === 'acta' ? 'Generando acta...' : 'Generando nomina...'}
         variant="fullscreen"
       />
-    </Box>
+    </IntranetListLayout>
   );
 }
